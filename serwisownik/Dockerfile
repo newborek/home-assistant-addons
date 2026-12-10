@@ -1,5 +1,5 @@
-FROM python:3.12-alpine
-RUN apk add --no-cache tzdata
-RUN pip install --no-cache-dir flask waitress
-COPY app.py /app.py
-CMD ["python", "/app.py"]
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir flask waitress tzdata
+COPY app.py /app/app.py
+CMD ["python", "-u", "/app/app.py"]

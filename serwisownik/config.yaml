@@ -1,5 +1,5 @@
 name: Serwisownik
-version: '1.9.1'
+version: '1.9.2'
 slug: serwisownik
 description: Rejestr serwisów i konserwacji
 arch: [amd64, aarch64]
@@ -12,3 +12,5 @@ panel_title: Serwisownik
 homeassistant_api: true
 options: {}
 schema: {}
+
+init: false

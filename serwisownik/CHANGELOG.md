@@ -1,3 +1,8 @@
+## 1.9.2
+- Rebuild container on Python slim, explicit working directory and init disabled.
+- Explicit Ingress base URL, HTTP 303 after form submissions, disable automatic default-route redirects and log POST status.
+- Preserve database and notification worker.
+
 # 1.9.1
 - Naprawiono błąd HTTP 500 przy pustej bazie urządzeń: inicjalizacja ustawień i listy zakupów poza pętlą urządzeń.
 
