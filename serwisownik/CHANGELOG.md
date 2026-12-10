@@ -1,3 +1,6 @@
+## 1.10.1
+- Refine expanded device layout to match approved mockup: icon actions, formatted counter, compact service add, filled cards and divider-separated tasks.
+
 ## 1.10.0
 - Amber add buttons, collapsible filters and service cards, compact device details and counter.
 - Persistent device sorting: urgency, name, category, open tasks.
