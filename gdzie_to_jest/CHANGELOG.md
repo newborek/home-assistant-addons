@@ -2,6 +2,13 @@
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
 
+## 1.2.0 — 2026-12-10
+
+- Opcjonalne rozpoznawanie zdjęć Gemini, kompresja 1280 px, edytowalne sugestie, bez automatycznego zapisu.
+- Konfiguracja HA: klucz, model, limit; zakładka AI z testem i licznikami lokalnymi.
+- Trzy próby przy HTTP 503; istniejąca baza zachowana, nowa tabela liczników.
+- Producent i model w notatkach. Wymaga testów na HA.
+
 ## 1.1.0 — 2026-12-10
 
 - Rozbudowa kategorii i tagów, dodawanie danych słownikowych w formularzu.
