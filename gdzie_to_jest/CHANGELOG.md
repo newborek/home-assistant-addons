@@ -2,6 +2,12 @@
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
 
+## 1.2.1 — 2026-12-10
+
+- Naprawa błędu składni JavaScript po renderowaniu szablonu Python (znak nowej linii).
+- Czytelny stan nieaktywnego przycisku i komunikat błędu HTTP.
+- Rozpoznawanie po świadomym kliknięciu bez dodatkowego dialogu, który może być blokowany przez Ingress.
+
 ## 1.2.0 — 2026-12-10
 
 - Opcjonalne rozpoznawanie zdjęć Gemini, kompresja 1280 px, edytowalne sugestie, bez automatycznego zapisu.
