@@ -1,0 +1,34 @@
+# Gdzie to jest? — historia rozwoju
+
+Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
+
+## 1.1.0 — 2026-12-10
+
+- Rozbudowa kategorii i tagów, dodawanie danych słownikowych w formularzu.
+- Etykiety QR, pula wolnych identyfikatorów, przypisywanie do lokalizacji i arkusze PDF A4.
+- Widok zawartości lokalizacji wraz z podlokalizacjami.
+- Rejestrowanie wypożyczeń i dat.
+- Ujednolicenie wyglądu dodatków; zielony akcent GTJ.
+- Rozszerzenie istniejącej bazy danych.
+
+Do weryfikacji: skanowanie aparatem przez HA Ingress/HTTPS, migracja danych, zarządzanie kategoriami i tagami, wydruk i przypisanie QR. Szybki zwrot oraz ciągłe dodawanie wymagają dopracowania. Brak integracji z Serwisownikiem.
+
+## 1.0.0 — 2026-12-10
+
+- Pierwsze wydanie testowe: Python, Flask, SQLite, HA Ingress.
+- Przedmioty, zdjęcia, wyszukiwanie, ilości i jednostki.
+- Hierarchiczne lokalizacje, ikony, wiele lokalizacji jednego przedmiotu.
+- Przenoszenie przedmiotów lub części ilości oraz całych lokalizacji.
+- Dodawanie istniejącego przedmiotu z widoku lokalizacji, historia operacji.
+- Lokalizacje początkowe: Dom, Garaż, Strych, Kotłownia, Pożyczone.
+- Zgłoszenie z testów: brak wygodnego dodawania kategorii.
+
+## Planowane — niewydane
+
+- Dopracowanie QR: wolny kod otwiera tworzenie lub przypisanie lokalizacji; kod przypisany otwiera jej zawartość; ręczny identyfikator jako alternatywa dla aparatu.
+- Tagi: podpowiedzi, tworzenie bez opuszczania formularza, deduplikacja bez względu na wielkość liter, filtrowanie i globalna edycja.
+- Wypożyczenia: data dla osoby i ilości, poprzednia lokalizacja, opcjonalny termin zwrotu, szybki zwrot i historia.
+- Tryb ciągłego dodawania i przenoszenie z użyciem dwóch QR.
+- Integracja z Serwisownikiem przez API: GTJ jako źródło stanów i lokalizacji, checkbox udostępnienia materiału, rozliczanie zużycia po potwierdzeniu, zachowanie pozycji z zerowym stanem, obsługa niedostępności API. Bez migracji dotychczasowych materiałów Serwisownika na życzenie użytkownika.
+
+Zasada UX: tworzenie lokalizacji, kategorii, tagów i jednostek bez opuszczania bieżącego formularza i utraty danych.
