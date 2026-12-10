@@ -1,0 +1,14 @@
+name: Freezer Manager
+version: '1.4.0'
+slug: freezer_manager
+description: Zarządzanie zawartością zamrażarek
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:snowflake
+panel_title: Zamrażarka
+homeassistant_api: true
+options: {}
+schema: {}
