@@ -1,3 +1,6 @@
+## 1.10.2
+- Match service add button to outlined task add button.
+
 ## 1.10.1
 - Refine expanded device layout to match approved mockup: icon actions, formatted counter, compact service add, filled cards and divider-separated tasks.
 
