@@ -1,3 +1,8 @@
+## 1.11.0
+- Opcjonalna integracja GTJ: test połączenia, wyszukiwanie udostępnionych części, przypisanie do czynności, stany i lokalizacje na żywo.
+- Stary magazyn i jego dane pozostają nietknięte jako archiwum do przyszłej migracji; brak automatycznego rozchodu GTJ.
+- Istniejące przyciski nawigacyjne i bursztynowy motyw zachowane.
+
 ## 1.10.2
 - Match service add button to outlined task add button.
 

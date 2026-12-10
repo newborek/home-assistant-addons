@@ -1,5 +1,5 @@
 name: Serwisownik
-version: '1.10.2'
+version: '1.11.0'
 slug: serwisownik
 description: Rejestr serwisów i konserwacji
 arch: [amd64, aarch64]
@@ -10,7 +10,13 @@ ingress_port: 8099
 panel_icon: mdi:wrench
 panel_title: Serwisownik
 homeassistant_api: true
-options: {}
-schema: {}
+options:
+  gtj_enabled: false
+  gtj_host: ''
+  gtj_token: ''
+schema:
+  gtj_enabled: bool
+  gtj_host: str
+  gtj_token: password
 
 init: false
