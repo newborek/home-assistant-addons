@@ -2,6 +2,12 @@
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
 
+## 1.3.0 — 2026-12-10
+
+- Wyszukiwanie ze zdjęcia, lokalne punktowe dopasowanie nazwy, tagów, producenta/modelu, kategorii i notatek. Wyniki z lokalizacjami i ilościami.
+- Poprawiony nagłówek przedmiotu, pełna szerokość kart lokalizacji, zielone ramki, kompaktowa nawigacja.
+- Liczniki zdjęć obejmują również wyszukiwanie. Bez zmian danych przedmiotów.
+
 ## 1.2.1 — 2026-12-10
 
 - Naprawa błędu składni JavaScript po renderowaniu szablonu Python (znak nowej linii).

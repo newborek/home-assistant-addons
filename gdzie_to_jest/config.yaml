@@ -1,5 +1,5 @@
 name: Gdzie to jest?
-version: '1.2.1'
+version: '1.3.0'
 slug: gdzie_to_jest
 description: Domowy inwentarz przedmiotów i lokalizacji
 arch: [amd64, aarch64, armv7]
