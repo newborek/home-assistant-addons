@@ -1,5 +1,5 @@
 name: Serwisownik
-version: '1.11.0'
+version: '1.13.0'
 slug: serwisownik
 description: Rejestr serwisów i konserwacji
 arch: [amd64, aarch64]

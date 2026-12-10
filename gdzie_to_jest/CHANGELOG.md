@@ -1,3 +1,8 @@
+## 1.6.0
+- Atomiczny, idempotentny rozchód części przez API, bez zapasów wypożyczonych.
+## 1.5.0
+- API tworzenia części i katalogu lokalizacji. Osobne opcje uprawnień zapisu.
+
 # Gdzie to jest? — historia rozwoju
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.

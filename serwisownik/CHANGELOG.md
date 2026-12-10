@@ -1,3 +1,8 @@
+## 1.13.0
+- Opcjonalny rozchód GTJ przy zapisie serwisu.
+## 1.12.0
+- Dodawanie i przypisywanie części bezpośrednio do GTJ.
+
 ## 1.11.0
 - Opcjonalna integracja GTJ: test połączenia, wyszukiwanie udostępnionych części, przypisanie do czynności, stany i lokalizacje na żywo.
 - Stary magazyn i jego dane pozostają nietknięte jako archiwum do przyszłej migracji; brak automatycznego rozchodu GTJ.

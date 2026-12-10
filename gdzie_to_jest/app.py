@@ -210,7 +210,7 @@ def api_inventory(item_uid=None):
   rows=c.execute('SELECT i.*,u.uid FROM item i JOIN integration_ids u ON u.item=i.id WHERE i.service_shared=1 AND (? IS NULL OR u.uid=?) ORDER BY i.name COLLATE NOCASE',(item_uid,item_uid))
   return [{'id':i['uid'],'name':i['name'],'category':i['category'],'unit':i['unit'],'tags':split_tags(i['tags']),'quantity':sum(s['quantity'] for s in stocks.get(i['id'],[])),'available_quantity':sum(s['quantity'] for s in stocks.get(i['id'],[]) if not s['loaned']),'locations':stocks.get(i['id'],[])} for i in rows]
 @api.route('/health')
-def api_health():return jsonify(api_version=1,service='gtj',read_only=True)
+def api_health():return jsonify(api_version=1,service='gtj',read_only=not (ai_config().get('integration_create') or ai_config().get('integration_consume')),create=bool(ai_config().get('integration_create')),consume=bool(ai_config().get('integration_consume')))
 @api.route('/items')
 def api_items():
  q=words(request.args.get('q','')[:200])
@@ -222,6 +222,65 @@ def api_items():
 def api_item(uid):
  items=api_inventory(uid)
  return jsonify(items[0]) if items else (jsonify(error='Item not found'),404)
+def write_permission(key):
+ if not ai_config().get(key):abort(403)
+@api.route('/catalog')
+def api_catalog():
+ with db() as c:return jsonify(locations=[l for l in paths(c) if not loanloc(c,l['id'])],categories=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')])
+def operation(c,key,payload):
+ import json
+ if not isinstance(key,str) or not re.fullmatch(r'[a-f0-9]{32}',key):raise ValueError('Invalid operation ID')
+ signature=json.dumps(payload,sort_keys=True,ensure_ascii=False)
+ row=c.execute('SELECT payload,result FROM integration_operations WHERE id=?',(key,)).fetchone()
+ if row and row['payload']!=signature:raise ValueError('Operation ID already used')
+ return signature,json.loads(row['result']) if row else None
+@api.post('/items')
+def api_create():
+ import json,math
+ write_permission('integration_create')
+ p=request.get_json(silent=True) or {}
+ try:
+  name=str(p['name']).strip();unit=str(p['unit']).strip();category=str(p.get('category','')).strip();note=str(p.get('note',''));tags=str(p.get('tags',''));n=float(p['quantity']);loc=int(p['location'])
+  if not name or not unit or not math.isfinite(n) or n<0 or len(name)>250:raise ValueError('Invalid item')
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE');sig,old=operation(c,p.get('operation_id'),p)
+   if old:return jsonify(old)
+   if not c.execute('SELECT 1 FROM loc WHERE id=?',(loc,)).fetchone() or loanloc(c,loc):raise ValueError('Invalid location')
+   c.execute("INSERT OR IGNORE INTO category SELECT ? WHERE ?<>''",(category,category))
+   for t in split_tags(tags):c.execute('INSERT OR IGNORE INTO tag VALUES (?)',(t,))
+   iid=c.execute('INSERT INTO item(name,category,unit,tags,note,service_shared) VALUES (?,?,?,?,?,1)',(name,category,unit,tags,note)).lastrowid
+   if n:c.execute('INSERT INTO stock VALUES (?,?,?)',(iid,loc,n))
+   result={'id':c.execute('SELECT uid FROM integration_ids WHERE item=?',(iid,)).fetchone()[0],'name':name,'unit':unit}
+   log(c,'Serwisownik: dodano '+name);c.execute('INSERT INTO integration_operations VALUES (?,?,?)',(p['operation_id'],sig,json.dumps(result)))
+  return jsonify(result),201
+ except (ValueError,TypeError,KeyError):return jsonify(error='Nieprawidłowe dane części lub operacji'),400
+@api.post('/consume')
+def api_consume():
+ import json,math
+ write_permission('integration_consume')
+ p=request.get_json(silent=True) or {}
+ try:
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE');sig,old=operation(c,p.get('operation_id'),p)
+   if old:return jsonify(old)
+   seen=set()
+   for m in p['items']:
+    uid=m['id'];n=float(m['quantity'])
+    if uid in seen or not math.isfinite(n) or n<=0:raise ValueError()
+    seen.add(uid)
+    item=c.execute('SELECT i.* FROM item i JOIN integration_ids u ON u.item=i.id WHERE u.uid=? AND i.service_shared=1',(uid,)).fetchone()
+    if not item or item['unit']!=m['unit']:raise ValueError('Item unavailable or unit changed')
+    rows=[x for x in c.execute('SELECT * FROM stock WHERE item=? AND qty>0 ORDER BY loc',(item['id'],)) if not loanloc(c,x['loc'])]
+    if sum(x['qty'] for x in rows)<n:raise ValueError('Insufficient stock')
+    left=n
+    for x in rows:
+     take=min(left,x['qty']);c.execute('UPDATE stock SET qty=qty-? WHERE item=? AND loc=?',(take,item['id'],x['loc']));left-=take
+     if left<=0:break
+    log(c,f"Serwisownik: rozchód {item['name']} {n:g} {item['unit']}")
+   c.execute('DELETE FROM stock WHERE qty=0');result={'ok':True};c.execute('INSERT INTO integration_operations VALUES (?,?,?)',(p['operation_id'],sig,json.dumps(result)))
+  return jsonify(result)
+ except (ValueError,TypeError,KeyError):return jsonify(error='Brak zapasu, zmiana jednostki lub nieprawidłowa operacja'),409
+with db() as c:c.execute('CREATE TABLE IF NOT EXISTS integration_operations(id TEXT PRIMARY KEY,payload TEXT NOT NULL,result TEXT NOT NULL)')
 app.register_blueprint(api)
 with db() as c:
  c.executescript("""
