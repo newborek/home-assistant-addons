@@ -2,6 +2,12 @@
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
 
+## 1.4.1 — 2026-12-10
+
+- Checkbox udostępnienia w Serwisowniku w formularzu dodawania i edycji.
+- API zwraca wyłącznie udostępnione przedmioty; istniejące i nowe pozycje domyślnie nieudostępnione.
+- Odznaczenie nie usuwa przedmiotu ani jego identyfikatora; ponowne udostępnienie zachowuje identyfikator.
+
 ## 1.4.0 — 2026-12-10
 
 - Opcjonalne lokalne API v1 tylko do odczytu, Bearer token minimum 32 znaki.

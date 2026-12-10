@@ -7,3 +7,5 @@ GET `/api/v1/health` — service status.
 GET `/api/v1/items?q=filtr&offset=0&limit=100` — paginated items, including zero stock. Each item has stable opaque `id`, name, category, unit, tags, quantity, available_quantity, locations (id, path, quantity, loaned). Available excludes loaned locations.
 
 GET `/api/v1/items/<id>` — one item, 404 if deleted. No writes. API disabled by default. Keep token private.
+
+Only items explicitly marked `Udostępnij w Serwisowniku` are returned. Unshared items return 404 on detail requests. Re-sharing preserves the stable ID.
