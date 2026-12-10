@@ -1,3 +1,6 @@
+# 1.9.1
+- Naprawiono błąd HTTP 500 przy pustej bazie urządzeń: inicjalizacja ustawień i listy zakupów poza pętlą urządzeń.
+
 # Historia zmian
 
 ## 1.9.0

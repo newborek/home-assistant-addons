@@ -117,7 +117,7 @@ def index():
    for t in c.execute('SELECT task.*,device.reading,device.unit FROM task JOIN device ON device.id=task.device WHERE device.id=?',(d['id'],)):
     materials[t["id"]]=c.execute("SELECT product.*,material.qty AS required,product.qty<material.qty AS missing FROM material JOIN product ON product.id=material.product WHERE task=?",(t["id"],)).fetchall()
     s=status(t); tasks[d['id']].append((t,s)); histories[t['id']]=c.execute('SELECT * FROM history WHERE task=? ORDER BY date DESC,id DESC',(t['id'],)).fetchall(); counts[0]+=s[0]=='red'; counts[1]+=s[0]=='amber'
-   cfg=settings(c); buys=shopping(c,plan(c,cfg))
+  cfg=settings(c); buys=shopping(c,plan(c,cfg))
  return render_template_string(HTML,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS)
 def num(k,default=None):
  v=request.form.get(k,''); return float(v) if v else default
