@@ -1,3 +1,8 @@
+## 1.10.0
+- Amber add buttons, collapsible filters and service cards, compact device details and counter.
+- Persistent device sorting: urgency, name, category, open tasks.
+- No database or form endpoint changes.
+
 ## 1.9.2
 - Rebuild container on Python slim, explicit working directory and init disabled.
 - Explicit Ingress base URL, HTTP 303 after form submissions, disable automatic default-route redirects and log POST status.
