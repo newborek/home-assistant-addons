@@ -2,6 +2,13 @@
 
 Domowy inwentarz jako dodatek Home Assistant. Daty: 10.12.2026. Obie wersje są testowe; poniższy zakres opisuje wydania i ustalenia projektowe, nie potwierdzenie wszystkich testów funkcjonalnych.
 
+## 1.4.0 — 2026-12-10
+
+- Opcjonalne lokalne API v1 tylko do odczytu, Bearer token minimum 32 znaki.
+- Stabilne identyfikatory przedmiotów, również dla istniejących danych; stany zerowe i rozróżnienie wypożyczeń.
+- Endpointy health, items, items/<id>; wyszukiwanie i paginacja.
+- Bez publikowania dodatkowego portu hosta. Integracja wymaga testu komunikacji między dodatkami.
+
 ## 1.3.0 — 2026-12-10
 
 - Wyszukiwanie ze zdjęcia, lokalne punktowe dopasowanie nazwy, tagów, producenta/modelu, kategorii i notatek. Wyniki z lokalizacjami i ilościami.

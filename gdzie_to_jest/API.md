@@ -1,0 +1,9 @@
+# GTJ API v1
+
+Enable `integration_enabled` and set a random `integration_token` of at least 32 characters in HA add-on options. Use `Authorization: Bearer <token>` on every request. Connect via the internal add-on hostname and port 8099; do not expose this HTTP port publicly. No host port is published. Verify connectivity from the client add-on.
+
+GET `/api/v1/health` — service status.
+
+GET `/api/v1/items?q=filtr&offset=0&limit=100` — paginated items, including zero stock. Each item has stable opaque `id`, name, category, unit, tags, quantity, available_quantity, locations (id, path, quantity, loaned). Available excludes loaned locations.
+
+GET `/api/v1/items/<id>` — one item, 404 if deleted. No writes. API disabled by default. Keep token private.

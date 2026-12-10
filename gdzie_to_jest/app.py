@@ -181,6 +181,51 @@ def ai_config():
  try:
   with open('/data/options.json') as f: return json.load(f)
  except (OSError,ValueError):return {}
+# Read-only integration API. No browser UI or write routes exposed here.
+import hmac
+from flask import Blueprint
+api=Blueprint('integration_api',__name__,url_prefix='/api/v1')
+@api.before_request
+def api_auth():
+ cfg=ai_config()
+ if not cfg.get('integration_enabled'):return jsonify(error='API disabled'),404
+ secret=str(cfg.get('integration_token',''))
+ supplied=request.headers.get('Authorization','')
+ if len(secret)<32 or not hmac.compare_digest(supplied.encode(),('Bearer '+secret).encode()):return jsonify(error='Unauthorized'),401
+@api.after_request
+def api_headers(response):
+ response.headers['Cache-Control']='no-store'
+ return response
+def api_inventory(item_uid=None):
+ with db() as c:
+  c.execute('BEGIN')
+  locs={l['id']:l for l in paths(c)}
+  stocks={}
+  for s in c.execute('SELECT * FROM stock WHERE qty>0'):
+   l=locs[s['loc']]
+   stocks.setdefault(s['item'],[]).append({'id':l['id'],'path':l['path'],'quantity':s['qty'],'loaned':loanloc(c,l['id'])})
+  rows=c.execute('SELECT i.*,u.uid FROM item i JOIN integration_ids u ON u.item=i.id WHERE (? IS NULL OR u.uid=?) ORDER BY i.name COLLATE NOCASE',(item_uid,item_uid))
+  return [{'id':i['uid'],'name':i['name'],'category':i['category'],'unit':i['unit'],'tags':split_tags(i['tags']),'quantity':sum(s['quantity'] for s in stocks.get(i['id'],[])),'available_quantity':sum(s['quantity'] for s in stocks.get(i['id'],[]) if not s['loaned']),'locations':stocks.get(i['id'],[])} for i in rows]
+@api.route('/health')
+def api_health():return jsonify(api_version=1,service='gtj',read_only=True)
+@api.route('/items')
+def api_items():
+ q=words(request.args.get('q','')[:200])
+ items=api_inventory()
+ if q:items=[i for i in items if all(any(x in y for y in words(i['name']+' '+(i['category'] or '')+' '+' '.join(i['tags']))) for x in q)]
+ offset=max(0,request.args.get('offset',0,type=int));limit=min(200,max(1,request.args.get('limit',100,type=int)))
+ return jsonify(items=items[offset:offset+limit],total=len(items),offset=offset,limit=limit)
+@api.route('/items/<uid>')
+def api_item(uid):
+ items=api_inventory(uid)
+ return jsonify(items[0]) if items else (jsonify(error='Item not found'),404)
+app.register_blueprint(api)
+with db() as c:
+ c.executescript("""
+ CREATE TABLE IF NOT EXISTS integration_ids(item INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,uid TEXT NOT NULL UNIQUE);
+ INSERT OR IGNORE INTO integration_ids SELECT id,lower(hex(randomblob(16))) FROM item;
+ CREATE TRIGGER IF NOT EXISTS integration_item_insert AFTER INSERT ON item BEGIN INSERT INTO integration_ids VALUES (NEW.id,lower(hex(randomblob(16)))); END;
+ """)
 def ai_dates():
  d=datetime.now(ZoneInfo('Europe/Warsaw'))
  return d.strftime('%Y-%m-%d'),d.strftime('%Y-%m')
