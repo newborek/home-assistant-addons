@@ -1,0 +1,12 @@
+name: Gdzie to jest?
+version: '1.1.0'
+slug: gdzie_to_jest
+description: Domowy inwentarz przedmiotów i lokalizacji
+arch: [amd64, aarch64, armv7]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:package-variant-closed
+panel_title: Gdzie to jest?
+init: false

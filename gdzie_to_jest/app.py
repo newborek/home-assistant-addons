@@ -1,0 +1,167 @@
+import os,sqlite3,uuid,re,io
+from datetime import datetime
+import qrcode
+from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
+from flask import jsonify,send_file
+from flask import Flask,request,redirect,render_template_string,send_from_directory,abort
+app=Flask(__name__); app.config['MAX_CONTENT_LENGTH']=12*1024*1024
+DATA=os.environ.get('DATA_DIR','/data'); os.makedirs(DATA+'/photos',exist_ok=True)
+ICONS={'house':'⌂','garage':'▤','attic':'△','fire':'♨','loan':'♧','box':'□','shelf':'▥','folder':'▱','person':'♙','car':'▰','tools':'⚒'}
+def db():
+ c=sqlite3.connect(DATA+'/inventory.db');c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');return c
+with db() as c:
+ c.executescript('''CREATE TABLE IF NOT EXISTS loc(id INTEGER PRIMARY KEY,name TEXT NOT NULL,parent INTEGER REFERENCES loc(id),icon TEXT); CREATE TABLE IF NOT EXISTS item(id INTEGER PRIMARY KEY,name TEXT,category TEXT,unit TEXT,tags TEXT,note TEXT,photo TEXT); CREATE TABLE IF NOT EXISTS stock(item INTEGER REFERENCES item(id),loc INTEGER REFERENCES loc(id),qty REAL CHECK(qty>=0),PRIMARY KEY(item,loc)); CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,stamp TEXT DEFAULT CURRENT_TIMESTAMP,description TEXT); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY);''')
+ if not c.execute("SELECT 1 FROM settings WHERE key='seed'").fetchone():
+  c.executemany('INSERT INTO loc(name,icon) VALUES (?,?)',[('Dom','house'),('Garaż','garage'),('Strych','attic'),('Kotłownia','fire'),('Pożyczone','loan')]);c.execute("INSERT INTO settings VALUES ('seed')")
+with db() as c:
+ c.executescript("""CREATE TABLE IF NOT EXISTS category(name TEXT PRIMARY KEY COLLATE NOCASE); CREATE TABLE IF NOT EXISTS tag(name TEXT PRIMARY KEY COLLATE NOCASE); CREATE TABLE IF NOT EXISTS qr(code TEXT PRIMARY KEY,loc INTEGER UNIQUE REFERENCES loc(id)); CREATE TABLE IF NOT EXISTS loan(id INTEGER PRIMARY KEY,item INTEGER,loc INTEGER,src INTEGER,qty REAL,stamp TEXT);""")
+ c.execute("INSERT OR IGNORE INTO category SELECT DISTINCT category FROM item WHERE category<>''")
+ for r in c.execute('SELECT tags FROM item').fetchall():
+  for t in split_tags(r[0]) if False else re.split(r'[,;]',r[0] or ''):
+   if t.strip():c.execute('INSERT OR IGNORE INTO tag VALUES (?)',(t.strip(),))
+def split_tags(v):return list(dict.fromkeys(t.strip() for t in re.split(r'[,;]',v or '') if t.strip()))
+def loanloc(c,i):
+ while i:
+  r=c.execute('SELECT parent,icon FROM loc WHERE id=?',(i,)).fetchone()
+  if not r:return False
+  if r['icon']=='loan':return True
+  i=r['parent']
+ return False
+def recordloan(c,i,src,dest,n):
+ if src and loanloc(c,src):
+  left=n
+  for r in c.execute('SELECT * FROM loan WHERE item=? AND loc=? ORDER BY id',(i,src)).fetchall():
+   take=min(left,r['qty']);c.execute('UPDATE loan SET qty=qty-? WHERE id=?',(take,r['id']));left-=take
+   if left<=0:break
+  c.execute('DELETE FROM loan WHERE qty<=0')
+ if dest and loanloc(c,dest):c.execute('INSERT INTO loan(item,loc,src,qty,stamp) VALUES (?,?,?,?,?)',(i,dest,src or None,n,datetime.now().astimezone().isoformat(timespec='seconds')))
+@app.route('/labels.pdf')
+def labels():
+ with db() as c: codes=[r[0] for r in c.execute('SELECT code FROM qr WHERE loc IS NULL ORDER BY code')]
+ b=io.BytesIO();pdf=canvas.Canvas(b,pagesize=(595.28,841.89))
+ for j,code in enumerate(codes):
+  k=j%24;x=25+(k%4)*140;y=840-35-(k//4)*130
+  img=qrcode.make(code).get_image();pdf.drawImage(ImageReader(img),x+22,y-100,90,90);pdf.setFont('Helvetica',10);pdf.drawCentredString(x+67,y-112,code)
+  if k==23:pdf.showPage()
+ pdf.save();b.seek(0);return send_file(b,mimetype='application/pdf',download_name='GTJ-etykiety.pdf')
+@app.route('/inline',methods=['POST'])
+def inline():
+ with db() as c:
+  f=request.form;kind=f.get('kind');name=f.get('name','').strip()
+  if not name:return jsonify(error='Podaj nazwę'),400
+  if kind=='loc':
+   i=addloc(c,{'newloc':name,'parent':f.get('parent'),'icon':f.get('icon','folder')});return jsonify(id=i,name=next(l['path'] for l in paths(c) if l['id']==i))
+  if kind not in ('category','tag'):return jsonify(error='Nieznany typ'),400
+  c.execute('INSERT OR IGNORE INTO '+kind+' VALUES (?)',(name,));return jsonify(name=c.execute('SELECT name FROM '+kind+' WHERE name=?',(name,)).fetchone()[0])
+def paths(c):
+ rows={r['id']:dict(r) for r in c.execute('SELECT * FROM loc')}
+ def path(i):
+  r=rows[i];return (path(r['parent'])+' → ' if r['parent'] else '')+r['name']
+ return [dict(r,path=path(i),symbol=ICONS.get(r['icon'],'□')) for i,r in rows.items()]
+def log(c,s):c.execute('INSERT INTO history(description) VALUES (?)',(s,))
+def addloc(c,f):
+ name=f.get('newloc','').strip();parent=f.get('parent') or None
+ if not name:raise ValueError('Podaj nazwę lokalizacji')
+ old=c.execute('SELECT id FROM loc WHERE name=? AND parent IS ?',(name,parent)).fetchone()
+ if old:return old[0]
+ return c.execute('INSERT INTO loc(name,parent,icon) VALUES (?,?,?)',(name,parent,f.get('icon','folder'))).lastrowid
+def qty(v):
+ import math
+ n=float(v)
+ if not math.isfinite(n) or n<=0:raise ValueError('Nieprawidłowa ilość')
+ return n
+@app.route('/photo/<name>')
+def photo(name):return send_from_directory(DATA+'/photos',name)
+@app.route('/',methods=['GET','POST'])
+def index():
+ c=db();f=request.form;error=''; tab=request.args.get('tab','items'); lid=request.args.get('loc',type=int);iid=request.args.get('item',type=int)
+ if request.method=='POST':
+  try:
+   action=f['action'];c.execute('BEGIN IMMEDIATE')
+   if action=='qrgen':
+    n=int(f.get('count',24));assert 1<=n<=240
+    start=c.execute('SELECT COALESCE(MAX(CAST(substr(code,5) AS INTEGER)),0) FROM qr').fetchone()[0]
+    c.executemany('INSERT INTO qr(code) VALUES (?)',[(f'GTJ-{j:04d}',) for j in range(start+1,start+n+1)]);tab='qr'
+   elif action=='qrassign':
+    code=f['code'];dest=int(f['dest']) if f['dest']!='new' else addloc(c,f)
+    if not c.execute('UPDATE qr SET loc=? WHERE code=? AND loc IS NULL',(dest,code)).rowcount:raise ValueError('Kod niedostępny')
+    lid=dest;tab='locations'
+   elif action=='qrunlink':c.execute('UPDATE qr SET loc=NULL WHERE code=?',(f['code'],));tab='qr'
+   elif action in ('category','tag'):
+    name=f['name'].strip();old=f.get('old','');op=f.get('op','add')
+    if not name and op!='delete':raise ValueError('Podaj nazwę')
+    if op=='add':c.execute('INSERT OR IGNORE INTO '+action+' VALUES (?)',(name,))
+    else:
+     if action=='category':c.execute('UPDATE item SET category=? WHERE category=? COLLATE NOCASE',(name if op=='rename' else '',old))
+     else:
+      for r in c.execute('SELECT id,tags FROM item').fetchall():
+       ts=[name if t.casefold()==old.casefold() else t for t in split_tags(r['tags']) if op!='delete' or t.casefold()!=old.casefold()];c.execute('UPDATE item SET tags=? WHERE id=?',(', '.join(dict.fromkeys(ts)),r['id']))
+     c.execute('DELETE FROM '+action+' WHERE name=?',(old,))
+     if op=='rename':c.execute('INSERT OR IGNORE INTO '+action+' VALUES (?)',(name,))
+    tab='categories' if action=='category' else 'tags'
+   elif action=='location':addloc(c,f);log(c,'Dodano lokalizację '+f['newloc']);tab='locations'
+   elif action in ('new','edit'):
+    name=f['name'].strip()
+    if not name:raise ValueError('Podaj nazwę')
+    p=None; upload=request.files.get('photo')
+    if upload and upload.filename:
+     from imghdr import what
+     kind=what(None,upload.read(64));upload.seek(0)
+     if kind not in ('jpeg','png','gif','webp'):raise ValueError('Nieobsługiwane zdjęcie')
+     p=uuid.uuid4().hex+'.'+kind;upload.save(DATA+'/photos/'+p)
+    c.execute("INSERT OR IGNORE INTO category SELECT ? WHERE ?<>''",(f.get('category',''),f.get('category','')))
+    for t in split_tags(f.get('tags')):c.execute('INSERT OR IGNORE INTO tag VALUES (?)',(t,))
+    values=(name,f.get('category',''),f.get('unit','szt.'),f.get('tags',''),f.get('note',''))
+    if action=='new':
+     dest=addloc(c,f) if f['dest']=='new' else int(f['dest']);n=qty(f['qty']);iid=c.execute('INSERT INTO item(name,category,unit,tags,note,photo) VALUES (?,?,?,?,?,?)',values+(p,)).lastrowid;c.execute('INSERT INTO stock VALUES (?,?,?)',(iid,dest,n));log(c,'Dodano '+name);recordloan(c,iid,0,dest,n)
+    else:
+     iid=int(f['iid']);c.execute('UPDATE item SET name=?,category=?,unit=?,tags=?,note=?,photo=COALESCE(?,photo) WHERE id=?',values+(p,iid));log(c,'Edycja '+name)
+    tab='locations' if lid and action=='new' else 'items'
+   elif action in ('move','increase','decrease'):
+    iid=int(f['iid']);n=qty(f['qty']);src=int(f.get('src') or 0);dest=int(f.get('dest') or 0)
+    if action!='increase':
+     r=c.execute('SELECT qty FROM stock WHERE item=? AND loc=?',(iid,src)).fetchone()
+     if not r or r[0]<n:raise ValueError('Za mało sztuk w lokalizacji')
+     c.execute('UPDATE stock SET qty=qty-? WHERE item=? AND loc=?',(n,iid,src));c.execute('DELETE FROM stock WHERE qty=0')
+    if action!='decrease':c.execute('INSERT INTO stock VALUES (?,?,?) ON CONFLICT(item,loc) DO UPDATE SET qty=qty+excluded.qty',(iid,dest,n))
+    recordloan(c,iid,src if action!='increase' else 0,dest if action!='decrease' else 0,n)
+    ps={r['id']:r['path'] for r in paths(c)};name=c.execute('SELECT name FROM item WHERE id=?',(iid,)).fetchone()[0];log(c,f'{action}: {name} {n:g} | {ps.get(src,"—")} → {ps.get(dest,"—")}')
+   elif action=='editloc':
+    lid=int(f['lid']);parent=int(f['parent']) if f.get('parent') else None;cur=parent
+    while cur:
+     if cur==lid:raise ValueError('Nie można przenieść lokalizacji do jej wnętrza')
+     cur=c.execute('SELECT parent FROM loc WHERE id=?',(cur,)).fetchone()[0]
+    c.execute('UPDATE loc SET name=?,parent=?,icon=? WHERE id=?',(f['newloc'].strip(),parent,f['icon'],lid));log(c,'Zmieniono lokalizację '+f['newloc']);tab='locations'
+   elif action=='delete':
+    iid=int(f['iid']);c.execute('DELETE FROM loan WHERE item=?',(iid,));c.execute('DELETE FROM stock WHERE item=?',(iid,));c.execute('DELETE FROM item WHERE id=?',(iid,));log(c,'Usunięto przedmiot');iid=None
+   c.commit();return redirect('./?tab='+tab+('&loc='+str(lid) if lid else '')+('&item='+str(iid) if iid and tab=='items' else ''))
+  except (ValueError,KeyError,sqlite3.Error,AssertionError) as e:c.rollback();error=str(e)
+ locs=paths(c);items=[dict(r) for r in c.execute('SELECT * FROM item ORDER BY name')];stocks=[dict(r) for r in c.execute('SELECT * FROM stock WHERE qty>0')];hist=c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 300').fetchall();cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')];tags=[r[0] for r in c.execute('SELECT name FROM tag ORDER BY name')];qrs=[dict(r) for r in c.execute('SELECT * FROM qr ORDER BY code')];loans=[dict(r) for r in c.execute('SELECT * FROM loan')];c.close()
+ code=request.args.get('code','').strip().upper();qrrow=next((r for r in qrs if r['code']==code),None)
+ if tab=='scan' and qrrow and qrrow['loc']:return redirect('./?tab=locations&loc='+str(qrrow['loc']))
+ descendants={lid};changed=True
+ while changed:
+  before=len(descendants);descendants.update(l['id'] for l in locs if l['parent'] in descendants and l['parent'] is not None);changed=len(descendants)!=before
+ return render_template_string(T,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,lid=lid,iid=iid,error=error,form=f if error else {})
+T='''<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gdzie to jest?</title><style>
+:root{color-scheme:light dark;--accent:#23854D}*{box-sizing:border-box}body{font:16px system-ui;margin:auto;max-width:900px;padding:16px}nav{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}a{color:inherit;text-decoration:none}button,.btn{display:inline-block;background:var(--accent);color:white;border:0;border-radius:8px;padding:12px;cursor:pointer;font:inherit}input,select,textarea{width:100%;padding:10px;border:1px solid #8887;border-radius:7px;font:inherit;margin:5px 0 12px}article,details,.panel{border:1px solid #8885;border-radius:12px;padding:14px;margin:10px 0}summary{cursor:pointer}small{opacity:.75}img{width:65px;height:65px;object-fit:cover;border-radius:8px;float:left;margin-right:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.error{color:#d44}h1{font-size:25px}h2{font-size:20px}.wide{width:100%;text-align:center}.symbol{font-size:22px;margin-right:8px}label{display:block} nav .btn{flex:1;text-align:center;background:#65717d;color:white;font-weight:650}nav .active{background:var(--accent)}article{display:flow-root}body{background:light-dark(#f4f6f8,#111827);color:light-dark(#17212b,#e5e7eb)}article,details,.panel{background:light-dark(white,#1f2937)}.chip{padding:5px 9px;border-radius:20px;margin:3px;background:transparent;color:inherit;border:1px solid #8887}.icon{width:22px;height:22px;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.7} </style>
+{% macro options(selected=None) %}{% for l in locs %}<option value="{{l.id}}" {% if selected==l.id %}selected{% endif %}>{{l.symbol}} {{l.path}}</option>{% endfor %}{% endmacro %}
+{% macro locfields(l=None) %}<label>Nazwa lokalizacji<input name="newloc" value="{{l.name if l else ''}}"></label><label>Nadrzędna<select name="parent"><option value="">Brak</option>{{options(l.parent if l else None)}}</select></label><label>Ikona<select name="icon">{% for k,v in icons.items() %}<option value="{{k}}" {% if l and l.icon==k %}selected{% endif %}>{{v}} {{ {'house':'Dom','garage':'Garaż','attic':'Strych','fire':'Kotłownia','loan':'Pożyczone','box':'Pudełko','shelf':'Regał','folder':'Inna','person':'Osoba','car':'Samochód','tools':'Warsztat'}[k] }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro itemform(i=None) %}<form method="post" enctype="multipart/form-data"><input type="hidden" name="action" value="{{'edit' if i else 'new'}}">{% if i %}<input type="hidden" name="iid" value="{{i.id}}">{% endif %}<label>Nazwa<input required name="name" value="{{i.name if i else form.get('name','')}}"></label><label>Zdjęcie<input type="file" name="photo" accept="image/*"></label><label>Kategoria<select name="category" onchange="if(this.value==='__new')inlineName(this,'category')"><option value="">Bez kategorii</option>{% for cat in cats %}<option {% if i and i.category==cat %}selected{% endif %}>{{cat}}</option>{% endfor %}<option value="__new">＋ Dodaj kategorię</option></select></label><datalist id="cats">{% for cat in cats %}<option>{{cat}}</option>{% endfor %}</datalist><label>Jednostka<input name="unit" value="{{i.unit if i else 'szt.'}}" list="units"></label><datalist id="units"><option>szt.</option><option>m</option><option>kg</option><option>kpl.</option></datalist>{% if not i %}<label>Ilość<input name="qty" type="number" step="any" min="0.000001" value="1" required></label><label>Lokalizacja<select name="dest" onchange="this.form.querySelector('.newloc').hidden=this.value!=='new'">{{options(lid)}}<option value="new">＋ Dodaj nową lokalizację</option></select></label><div class="newloc" hidden>{{locfields()}}<button type="button" onclick="inlineLoc(this)">Dodaj i wybierz</button></div>{% endif %}<label>Tagi<input name="tags" value="{{i.tags if i else ''}}" placeholder="Tagi oddzielone przecinkiem"></label><input list="taglist" placeholder="Wyszukaj lub wpisz nowy tag" class="tagentry"><datalist id="taglist">{% for t in tags %}<option value="{{t}}">{% endfor %}</datalist><button type="button" onclick="addTag(this)">＋ Dodaj tag</button><label>Notatki<textarea name="note">{{i.note if i else ''}}</textarea></label><button class="wide">Zapisz</button></form>{% endmacro %}
+{% macro operation(i,action,src=None,dest=None) %}<form method="post"><input type="hidden" name="action" value="{{action}}"><input type="hidden" name="iid" value="{{i.id}}">{% if action!='increase' %}<label>Z lokalizacji<select name="src">{% for s in stocks if s.item==i.id %}{% for l in locs if l.id==s.loc %}<option value="{{l.id}}" {% if src==l.id %}selected{% endif %}>{{l.path}} ({{'%g'|format(s.qty)}})</option>{% endfor %}{% endfor %}</select></label>{% endif %}{% if action!='decrease' %}<label>Do lokalizacji<select name="dest">{{options(dest)}}</select></label>{% endif %}<label>Ilość<input type="number" name="qty" min="0.000001" step="any" value="1" required></label><button>{{ {'move':'Przenieś','increase':'Zwiększ zapas','decrease':'Zmniejsz zapas'}[action] }}</button></form>{% endmacro %}
+<h1>Gdzie to jest?</h1><nav>{% for k,n in [('items','Przedmioty'),('locations','Lokalizacje'),('categories','Kategorie'),('history','Historia'),('qr','Etykiety QR'),('tags','Tagi')] %}<a class="btn {{'active' if tab==k else ''}}" href="./?tab={{k}}">{{n}}</a>{% endfor %}</nav><a class="btn wide" href="./?tab=scan">Skanuj QR</a>{% if error %}<p class="error">{{error}}</p>{% endif %}
+{% if tab=='items' and not iid %}<details {% if error %}open{% endif %}><summary class="btn wide">＋ Dodaj przedmiot</summary>{{itemform()}}</details><input placeholder="Szukaj przedmiotu, miejsca, tagu…" oninput="filter(this.value)">{% for i in items %}<article class="searchable" data-search="{{i.name}} {{i.category}} {{i.tags}} {{i.note}} {% for s in stocks if s.item==i.id %}{% for l in locs if l.id==s.loc %}{{l.path}} {% endfor %}{% endfor %}"><a href="./?item={{i.id}}">{% if i.photo %}<img src="photo/{{i.photo}}">{% endif %}<b>{{i.name}}</b> · {{'%g'|format(stocks|selectattr('item','equalto',i.id)|sum(attribute='qty'))}} {{i.unit}}<br><small>{{i.category}}</small>{% for s in stocks if s.item==i.id %}{% for l in locs if l.id==s.loc %}<div><small>{{l.symbol}} {{l.path}} · {{'%g'|format(s.qty)}}</small></div>{% endfor %}{% endfor %}</a></article>{% endfor %}
+{% elif tab=='items' %}{% for i in items if i.id==iid %}<h2>{{i.name}}</h2>{% if i.photo %}<img src="photo/{{i.photo}}">{% endif %}<p>{{i.category}} · {{i.note}}</p>{% for s in stocks if s.item==iid %}{% for l in locs if l.id==s.loc %}<article><a href="./?tab=locations&loc={{l.id}}">{{l.symbol}} {{l.path}} · {{'%g'|format(s.qty)}} {{i.unit}}</a><details><summary>Przenieś</summary>{{operation(i,'move',l.id)}}</details></article>{% endfor %}{% endfor %}{% for a,t in [('increase','Dodaj zapas / lokalizację'),('decrease','Zmniejsz ilość')] %}<details><summary>{{t}}</summary>{{operation(i,a)}}</details>{% endfor %}<details><summary>Edytuj przedmiot</summary>{{itemform(i)}}</details><form method="post" onsubmit="return confirm('Usunąć przedmiot i jego zapas?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="iid" value="{{i.id}}"><button>Usuń</button></form>{% endfor %}
+{% elif tab=='locations' %}{% for l in locs if l.id==lid %}<h2>{{l.symbol}} {{l.path}}</h2>{% for r in qrs if r.loc==l.id %}<p>{{r.code}}</p>{% endfor %}<details><summary>Wszystkie przedmioty w podlokalizacjach</summary><input placeholder="Szukaj tutaj" oninput="filter(this.value)">{% for s in stocks if s.loc in descendants %}{% for i in items if i.id==s.item %}<article class="searchable" data-search="{{i.name}} {{i.tags}}"><a href="./?item={{i.id}}">{{i.name}} · {{s.qty}} {{i.unit}}</a>{% for l in locs if l.id==s.loc %}<div>{{l.path}}</div>{% endfor %}</article>{% endfor %}{% endfor %}</details><a href="./?tab=locations{% if l.parent %}&loc={{l.parent}}{% endif %}">← Wyżej</a><details><summary>Edytuj / przenieś lokalizację</summary><form method="post"><input type="hidden" name="action" value="editloc"><input type="hidden" name="lid" value="{{l.id}}">{{locfields(l)}}<button>Zapisz</button></form></details><details><summary class="btn wide">＋ Dodaj nowy przedmiot</summary>{{itemform()}}</details><details><summary class="btn wide">＋ Dodaj istniejący</summary><input placeholder="Szukaj…" oninput="filter(this.value)">{% for i in items %}<details class="searchable" data-search="{{i.name}} {{i.tags}}"><summary>{{i.name}}</summary>{{operation(i,'move',None,lid)}}{{operation(i,'increase',None,lid)}}</details>{% endfor %}</details>{% endfor %}<details><summary>＋ Dodaj lokalizację</summary><form method="post"><input type="hidden" name="action" value="location">{{locfields()}}<button>Dodaj</button></form></details>{% for l in locs if l.parent==lid %}<article><a href="./?tab=locations&loc={{l.id}}"><span class="symbol">{{l.symbol}}</span>{{l.name}} →</a></article>{% endfor %}{% for s in stocks if s.loc==lid %}{% for i in items if i.id==s.item %}<article><a href="./?item={{i.id}}">{{i.name}} · {{'%g'|format(s.qty)}} {{i.unit}}</a>{% for loan in loans if loan.item==i.id and loan.loc==s.loc %}<p>Pożyczono: {{loan.stamp[:10]}} · {{loan.qty}} {{i.unit}}</p>{% endfor %}</article>{% endfor %}{% endfor %}
+{% elif tab=='qr' %}<h2>Etykiety QR</h2><form method="post"><input type="hidden" name="action" value="qrgen"><label>Liczba etykiet<input type="number" name="count" value="24" min="1" max="240"></label><button>Generuj</button></form><a class="btn" href="labels.pdf">Drukuj wolne etykiety A4</a>{% for r in qrs %}<article><b>{{r.code}}</b> {% for l in locs if l.id==r.loc %}{{l.path}}{% endfor %}{% if r.loc %}<form method="post"><input type="hidden" name="action" value="qrunlink"><input type="hidden" name="code" value="{{r.code}}"><button>Odepnij</button></form>{% else %}<a href="./?tab=scan&code={{r.code}}">Przypisz</a>{% endif %}</article>{% endfor %}
+{% elif tab=='scan' %}<h2>Skanuj QR</h2><form method="get"><input type="hidden" name="tab" value="scan"><input name="code" placeholder="GTJ-0001" value="{{code}}"><button>Otwórz</button></form><button onclick="scanQR()">Włącz aparat</button><video id="camera" playsinline hidden style="width:100%"></video><p id="scanstatus"></p>{% if qrrow %}<form method="post"><input type="hidden" name="action" value="qrassign"><input type="hidden" name="code" value="{{code}}"><select name="dest" onchange="this.form.querySelector('.newloc').hidden=this.value!=='new'">{{options()}}<option value="new">Utwórz lokalizację</option></select><div class="newloc" hidden>{{locfields()}}</div><button>Przypisz {{code}}</button></form>{% elif code %}<p>Kod nierozpoznany</p>{% endif %}
+{% elif tab=='tags' %}<h2>Tagi</h2><form method="post"><input type="hidden" name="action" value="tag"><input name="name" required><button>Dodaj tag</button></form>{% for t in tags %}<article><a href="./?tab=items&q={{t|urlencode}}">{{t}}</a><form method="post"><input type="hidden" name="action" value="tag"><input type="hidden" name="old" value="{{t}}"><input name="name" value="{{t}}"><button name="op" value="rename">Zmień</button> <button name="op" value="delete">Usuń</button></form></article>{% endfor %}
+{% elif tab=='categories' %}<form method="post"><input type="hidden" name="action" value="category"><input name="name" required placeholder="Nowa kategoria"><button>Dodaj kategorię</button></form>{% for cat in cats %}<details><summary>{{cat}}</summary><form method="post"><input type="hidden" name="action" value="category"><input type="hidden" name="old" value="{{cat}}"><input name="name" value="{{cat}}"><button name="op" value="rename">Zmień</button> <button name="op" value="delete">Usuń</button></form>{% for i in items if i.category==cat %}<article><a href="./?item={{i.id}}">{{i.name}}</a></article>{% endfor %}</details>{% endfor %}{% else %}{% for h in hist %}<article><small>{{h.stamp}} UTC</small><br>{{h.description}}</article>{% endfor %}{% endif %}<script>function filter(q){document.querySelectorAll('.searchable').forEach(e=>e.hidden=!e.dataset.search.toLowerCase().includes(q.toLowerCase()))}
+async function postInline(data){let r=await fetch('inline',{method:'POST',body:new URLSearchParams(data)});if(!r.ok)throw Error('Nie udało się zapisać');return r.json()}
+async function inlineName(el,kind){let n=prompt('Nazwa');if(!n){el.value='';return}try{let r=await postInline({kind,name:n});el.add(new Option(r.name,r.name,true,true),el.options.length-1)}catch(e){alert(e.message);el.value=''}}
+async function inlineLoc(b){let f=b.form;try{let r=await postInline({kind:'loc',name:f.newloc.value,parent:f.parent.value,icon:f.icon.value});f.dest.add(new Option(r.name,r.id,true,true),f.dest.options.length-1);b.closest('.newloc').hidden=true}catch(e){alert(e.message)}}
+async function addTag(b){let f=b.form,e=f.querySelector('.tagentry'),n=e.value.trim();if(!n)return;try{let r=await postInline({kind:'tag',name:n});let a=f.tags.value.split(',').map(x=>x.trim()).filter(Boolean);if(!a.some(x=>x.toLowerCase()===r.name.toLowerCase()))a.push(r.name);f.tags.value=a.join(', ');e.value='';let dl=f.querySelector('#taglist');dl.append(new Option(r.name,r.name))}catch(e){alert(e.message)}}
+async function scanQR(){let status=document.getElementById('scanstatus');try{if(!window.BarcodeDetector)throw Error('Skaner niedostępny w tej przeglądarce. Wpisz numer etykiety.');let v=document.getElementById('camera');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.hidden=false;await v.play();let d=new BarcodeDetector({formats:['qr_code']});let timer=setInterval(async()=>{try{let a=await d.detect(v);if(a.length){clearInterval(timer);v.srcObject.getTracks().forEach(t=>t.stop());location.href='./?tab=scan&code='+encodeURIComponent(a[0].rawValue)}}catch(e){}},350)}catch(e){status.textContent=e.message}}
+let query=new URLSearchParams(location.search).get('q');if(query)filter(query);
+</script></html>'''
