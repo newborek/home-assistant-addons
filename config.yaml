@@ -1,0 +1,14 @@
+name: Serwisownik
+version: '1.9.0'
+slug: serwisownik
+description: Rejestr serwisów i konserwacji
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:wrench
+panel_title: Serwisownik
+homeassistant_api: true
+options: {}
+schema: {}
