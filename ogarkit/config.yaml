@@ -1,0 +1,14 @@
+name: OgarKit
+version: '0.1.0'
+slug: ogarkit
+description: Modułowy zestaw narzędzi domowych
+arch: [amd64, aarch64]
+startup: application
+boot: manual
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:toolbox-outline
+panel_title: OgarKit
+homeassistant_api: true
+options: {}
+schema: {}
