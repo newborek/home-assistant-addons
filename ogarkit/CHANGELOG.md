@@ -1,3 +1,6 @@
+# 0.5.1
+- Lista udostępnionych części w Serwisowniku i automatyczne wyszukiwanie przy otwarciu czynności.
+
 # 0.5.0
 - Bezpośrednia integracja Rzeczownika i Serwisownika, wspólna transakcja rozchodu i zapisu serwisu.
 - Mrozownik: poprawiona nazwa.

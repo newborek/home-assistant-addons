@@ -202,8 +202,8 @@ def index():
     materials[t["id"]]=c.execute("SELECT svc_product.*,svc_material.qty AS required,svc_product.qty<svc_material.qty AS missing FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?",(t["id"],)).fetchall()
     s=status(t); tasks[d['id']].append((t,s)); histories[t['id']]=c.execute('SELECT * FROM svc_history WHERE task=? ORDER BY date DESC,id DESC',(t['id'],)).fetchall(); counts[0]+=s[0]=='red'; counts[1]+=s[0]=='amber'
   gtj_counts={r['task']:r['n'] for r in c.execute('SELECT task,COUNT(*) AS n FROM svc_gtj_material GROUP BY task')}
-  cfg=settings(c); buys=shopping(c,plan(c,cfg))
- return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS)
+  cfg=settings(c); buys=shopping(c,plan(c,cfg)); shared_parts=items(c) if enabled(c) else []
+ return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),shared_parts=shared_parts,gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS)
 def num(k,default=None):
  v=request.form.get(k,''); return float(v) if v else default
 def date(k):
