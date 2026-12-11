@@ -1,0 +1,78 @@
+import sqlite3, uuid, io
+from datetime import date
+from flask import Blueprint, request, render_template, redirect, abort, send_file
+from core.database import connection
+from PIL import Image, ImageOps
+
+app=Blueprint('dokumentator',__name__)
+def init():
+ with connection() as c:
+  c.execute("""CREATE TABLE IF NOT EXISTS doc_document(id TEXT PRIMARY KEY,title TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,note TEXT NOT NULL,doc_date TEXT NOT NULL,filename TEXT NOT NULL,mime TEXT NOT NULL,content BLOB NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP)""")
+  c.execute("CREATE TABLE IF NOT EXISTS doc_category(name TEXT PRIMARY KEY COLLATE NOCASE)")
+  c.executemany("INSERT OR IGNORE INTO doc_category VALUES (?)",[(x,) for x in ('Paragony','Faktury','Instrukcje','Gwarancje','Umowy','Inne')])
+  c.execute("INSERT OR IGNORE INTO schema_version VALUES (2)")
+
+@app.before_request
+def enabled():
+ with connection() as c:
+  if not c.execute("SELECT enabled FROM modules WHERE slug='dokumentator'").fetchone()[0]:abort(404)
+
+def metadata(f):
+ title=f.get('title','').strip();category=f.get('category','').strip();tags=f.get('tags','').strip();note=f.get('note','').strip();day=f.get('doc_date','').strip()
+ if not title or len(title)>250 or len(category)>100 or len(tags)>1000 or len(note)>10000:raise ValueError('Sprawdź nazwę i długość pól.')
+ if day:date.fromisoformat(day)
+ return title,category,tags,note,day
+
+def upload(f):
+ if not f or not f.filename:raise ValueError('Wybierz dokument.')
+ raw=f.stream.read(18*1024*1024+1)
+ if len(raw)>18*1024*1024 or not raw:raise ValueError('Plik pusty lub większy niż 18 MB.')
+ if raw.startswith(b'%PDF-'):return raw,'application/pdf','pdf'
+ with Image.open(io.BytesIO(raw)) as im:
+  if im.width*im.height>40000000:raise ValueError('Zdjęcie jest za duże.')
+  im.verify()
+ with Image.open(io.BytesIO(raw)) as im:
+  im=ImageOps.exif_transpose(im).convert('RGB');out=io.BytesIO();im.save(out,'JPEG',quality=95)
+  raw=out.getvalue()
+ if len(raw)>18*1024*1024:raise ValueError('Zdjęcie jest za duże.')
+ return raw,'image/jpeg','jpg'
+
+@app.get('/')
+def index():
+ with connection() as c:
+  c.row_factory=sqlite3.Row
+  docs=c.execute("SELECT id,title,category,tags,note,doc_date,filename,mime,created,length(content) size FROM doc_document ORDER BY doc_date DESC,created DESC").fetchall()
+  cats=[x[0] for x in c.execute('SELECT name FROM doc_category ORDER BY name')]
+ return render_template('dokumentator.html',docs=docs,cats=cats,error=request.args.get('error',''))
+
+@app.post('/save')
+def save():
+ from urllib.parse import urlencode
+ f=request.form; ident=f.get('id','')
+ try:
+  values=metadata(f)
+  with connection() as c:
+   if values[1]:c.execute('INSERT OR IGNORE INTO doc_category VALUES (?)',(values[1],))
+   if ident:
+    if not c.execute('UPDATE doc_document SET title=?,category=?,tags=?,note=?,doc_date=? WHERE id=?',(*values,ident)).rowcount:abort(404)
+   else:
+    raw,mime,ext=upload(request.files.get('file'))
+    c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content) VALUES (?,?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,*values,values[0]+'.'+ext,mime,raw))
+ except (ValueError,OSError,Image.DecompressionBombError) as e:
+  return redirect('./?'+urlencode({'error':'Nie zapisano: '+str(e)[:200]}),303)
+ return redirect('./',303)
+
+@app.get('/file/<ident>')
+def file(ident):
+ with connection() as c:
+  row=c.execute('SELECT content,mime,filename FROM doc_document WHERE id=?',(ident,)).fetchone()
+ if not row:abort(404)
+ response=send_file(io.BytesIO(row[0]),mimetype=row[1],download_name=row[2],as_attachment=request.args.get('download')=='1',max_age=0)
+ response.headers['Cache-Control']='no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
+@app.post('/delete/<ident>')
+def delete(ident):
+ with connection() as c:c.execute('DELETE FROM doc_document WHERE id=?',(ident,))
+ return redirect('../',303)

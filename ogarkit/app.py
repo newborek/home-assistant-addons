@@ -13,6 +13,9 @@ app.register_blueprint(service, url_prefix='/module/serwisownik')
 from modules.mrozownik.routes import app as freezer, init as freezer_init, worker as freezer_worker
 freezer_init()
 app.register_blueprint(freezer, url_prefix='/module/mrozownik')
+from modules.dokumentator.routes import app as documents, init as documents_init
+documents_init()
+app.register_blueprint(documents, url_prefix='/module/dokumentator')
 ai.init()
 app.url_map.redirect_defaults=False
 app.config['MAX_CONTENT_LENGTH']=20*1024*1024
@@ -42,7 +45,7 @@ def module(slug):
         row = db.execute("SELECT enabled FROM modules WHERE slug=?", (slug,)).fetchone()
     if not row or not row[0]:
         abort(404)
-    if slug in ("rzeczownik","serwisownik","mrozownik"):
+    if slug in ("rzeczownik","serwisownik","mrozownik","dokumentator"):
         return redirect("./"+slug+"/")
     return render_template("module.html", module=MODULES[slug])
 
@@ -65,7 +68,7 @@ def ai_settings():
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.6.1"}
+    return {"status": "ok", "version": "0.7.0"}
 
 if __name__ == "__main__":
     import threading

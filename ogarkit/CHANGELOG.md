@@ -1,3 +1,7 @@
+# 0.7.0
+- Dokumentator: lokalne archiwum PDF i zdjęć, metadane, kategorie, tagi, wyszukiwanie, edycja i pobieranie.
+- Moduł włączany w ustawieniach OgarKit. Bez OCR i AI na tym etapie.
+
 # 0.6.1
 - Rzeczownik: dyktowanie i tekstowe polecenia AI, dodawanie z potwierdzeniem, wyszukiwanie i sugestie podobnych przedmiotów.
 - Poprawione prompty i tagi; instrukcja w osobnym pliku.
