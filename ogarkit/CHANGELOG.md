@@ -1,3 +1,7 @@
+# 0.4.0
+- Mroźownik: produkty, zdjęcia, terminy, historia, widok zamrażarek, powiadomienia i czujniki HA.
+- Tabele frz_ we wspólnej bazie, bez migracji. Czujniki sensor.ogarkit_mrozownik_* nie kolidują ze starym dodatkiem.
+
 # 0.3.1
 - Poprawiono wszystkie odwołania task.* i product.* w SQL Serwisownika po zmianie nazw tabel.
 

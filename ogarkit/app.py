@@ -9,8 +9,11 @@ from modules.rzeczownik.routes import app as inventory
 app.register_blueprint(inventory, url_prefix='/module/rzeczownik')
 from modules.serwisownik.routes import app as service, worker
 app.register_blueprint(service, url_prefix='/module/serwisownik')
+from modules.mrozownik.routes import app as freezer, init as freezer_init, worker as freezer_worker
+freezer_init()
+app.register_blueprint(freezer, url_prefix='/module/mrozownik')
 app.url_map.redirect_defaults=False
-app.config['MAX_CONTENT_LENGTH']=12*1024*1024
+app.config['MAX_CONTENT_LENGTH']=20*1024*1024
 
 @app.get("/")
 def index():
@@ -37,7 +40,7 @@ def module(slug):
         row = db.execute("SELECT enabled FROM modules WHERE slug=?", (slug,)).fetchone()
     if not row or not row[0]:
         abort(404)
-    if slug in ("rzeczownik","serwisownik"):
+    if slug in ("rzeczownik","serwisownik","mrozownik"):
         return redirect("./"+slug+"/")
     return render_template("module.html", module=MODULES[slug])
 
@@ -45,9 +48,10 @@ def module(slug):
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.3.1"}
+    return {"status": "ok", "version": "0.4.0"}
 
 if __name__ == "__main__":
     import threading
     threading.Thread(target=worker,daemon=True).start()
+    threading.Thread(target=freezer_worker,daemon=True).start()
     serve(app, host="0.0.0.0", port=8099)
