@@ -53,6 +53,12 @@ def plan(c,cfg,overdue=False):
    selected.append((t,', '.join(f'{abs(v):g} {u} '+('po terminie' if v<0 else 'pozostało' if v>0 else '— termin') for v,_,u in limits)))
  return selected
 def shopping(c,selected):
+ if enabled(c):
+  needs={}; live={p['id']:p for p in items(c)}
+  for t,_ in selected:
+   for m in c.execute('SELECT * FROM svc_gtj_material WHERE task=?',(t['id'],)):
+    key=m['uid']; old=needs.get(key,(dict(m),0));needs[key]=(old[0],old[1]+m['qty'])
+  return [(dict(m,location='Rzeczownik'),n-(live[k]['available_quantity'] if k in live and live[k]['unit']==m['unit'] else 0)) for k,(m,n) in needs.items() if n>(live[k]['available_quantity'] if k in live and live[k]['unit']==m['unit'] else 0)]
  needs={}
  for t,_ in selected:
   for m in c.execute('SELECT svc_product.*,svc_material.qty AS required FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?',(t['id'],)):
@@ -123,20 +129,12 @@ import re, urllib.parse, urllib.error
 from flask import jsonify
 with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS svc_gtj_material(task INTEGER NOT NULL REFERENCES svc_task(id) ON DELETE CASCADE,uid TEXT NOT NULL,name TEXT NOT NULL,unit TEXT NOT NULL,qty REAL NOT NULL CHECK(qty>0),PRIMARY KEY(task,uid))')
-def gtj_config():return {}
-class NoRedirect(urllib.request.HTTPRedirectHandler):
- def redirect_request(self,*args,**kwargs):return None
-def gtj_get(path,payload=None):
- cfg=gtj_config()
- if not cfg.get('gtj_enabled'):raise RuntimeError('Integracja GTJ wyłączona')
- host=str(cfg.get('gtj_host',''))
- token=str(cfg.get('gtj_token',''))
- if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9-]{0,62}',host) or len(token)<32:raise RuntimeError('Ustaw host GTJ i token w konfiguracji dodatku')
- req=urllib.request.Request('http://'+host+':8099/api/v1/'+path,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},data=json.dumps(payload).encode() if payload is not None else None)
- try:
-  with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(req,timeout=4) as resp:return json.load(resp)
- except urllib.error.HTTPError as e:raise RuntimeError('GTJ HTTP '+str(e.code))
- except (OSError,ValueError):raise RuntimeError('GTJ niedostępny lub błędna odpowiedź')
+from .inventory import call, enabled, items
+def gtj_config():
+ with db() as c:return {'gtj_enabled':enabled(c)}
+def gtj_get(path,payload=None,c=None):
+ if c is not None:return call(c,path,payload)
+ with db() as conn:return call(conn,path,payload)
 @app.get('/gtj/health')
 def gtj_health():
  try:return jsonify(gtj_get('health'))
@@ -187,7 +185,8 @@ def gtj_create(id):
  if required<=0:abort(400)
  with db() as c:
   if not c.execute('SELECT 1 FROM svc_task WHERE id=?',(id,)).fetchone():abort(404)
-  try:p=gtj_get('items',{'operation_id':f['operation_id'],'name':f['name'],'unit':f['unit'],'category':f.get('category',''),'note':f.get('note',''),'tags':f.get('tags',''),'quantity':nonnegative('quantity'),'location':f['location']})
+  c.execute('BEGIN IMMEDIATE')
+  try:p=gtj_get('items',{'operation_id':f['operation_id'],'name':f['name'],'unit':f['unit'],'category':f.get('category',''),'note':f.get('note',''),'tags':f.get('tags',''),'quantity':nonnegative('quantity'),'location':f['location']},c=c)
   except RuntimeError as e:abort(503,str(e))
   c.execute('INSERT INTO svc_gtj_material VALUES(?,?,?,?,?) ON CONFLICT(task,uid) DO UPDATE SET qty=excluded.qty',(id,p['id'],p['name'],p['unit'],required))
  return home()
@@ -246,14 +245,14 @@ def done(id):
   c.execute('BEGIN IMMEDIATE')
   op=request.form.get('gtj_operation','')
   if op and c.execute('SELECT 1 FROM svc_gtj_completed WHERE id=?',(op,)).fetchone():return home()
-  if request.form.get('consume'):
+  if request.form.get('consume') and not enabled(c):
    for m in c.execute('SELECT product,qty FROM svc_material WHERE task=?',(id,)).fetchall():
     if c.execute('UPDATE svc_product SET qty=qty-? WHERE id=? AND qty>=?',(m['qty'],m['product'],m['qty'])).rowcount!=1:abort(409,'Brak materiałów. Uzupełnij magazyn lub odznacz rozchód, jeśli serwis wykonano z innych części.')
   if request.form.get('gtj_consume'):
    if not re.fullmatch(r'[a-f0-9]{32}',op):abort(400)
    parts=[{'id':m['uid'],'quantity':m['qty'],'unit':m['unit']} for m in c.execute('SELECT * FROM svc_gtj_material WHERE task=?',(id,))]
    if not parts:abort(400)
-   try:gtj_get('consume',{'operation_id':op,'items':parts})
+   try:gtj_get('consume',{'operation_id':op,'items':parts},c=c)
    except RuntimeError as e:abort(503,str(e)+' — ponów ten sam formularz, nie odświeżaj strony.')
    c.execute('INSERT INTO svc_gtj_completed VALUES(?)',(op,))
   c.execute('INSERT INTO svc_history(task,date,reading,cost,notes) VALUES(?,?,?,?,?)',(id,date('last'),num('baseline'),num('cost'),request.form.get('notes'))); c.execute('UPDATE svc_task SET last=?,baseline=? WHERE id=?',(date('last'),num('baseline'),id)); c.execute('DELETE FROM svc_notices WHERE task=?',(id,)); c.execute('DELETE FROM svc_overdue_seen WHERE task=?',(id,)); c.execute('DELETE FROM svc_snooze WHERE task=?',(id,))

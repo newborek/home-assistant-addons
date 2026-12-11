@@ -37,7 +37,7 @@ def notify(c,s,force=False):
     if not force and (now.weekday()!=int(s['weekday']) or now.strftime('%H:%M')<s['hour'] or s['last']==now.date().isoformat()): return
     if upcoming or force:
         msg='\n'.join(f"• {p['name']} – {p['qty']:g} {p['unit']} – {p['freezer']}, {p['loc']} (do {p['due']})" for p in upcoming) or 'Brak produktów wymagających uwagi.'
-        ha('services/notify/'+s['notify'].split('.',1)[1],{'title':'Mroźownik – produkty do zużycia','message':msg,'data':{'clickAction':s['click_path'],'url':s['click_path']}})
+        ha('services/notify/'+s['notify'].split('.',1)[1],{'title':'Mrozownik – produkty do zużycia','message':msg,'data':{'clickAction':s['click_path'],'url':s['click_path']}})
     if not force: c.execute("UPDATE frz_settings SET value=? WHERE key='last'",(now.date().isoformat(),))
 stop_event=threading.Event()
 def worker():
@@ -51,7 +51,7 @@ def worker():
                 try: notify(c,s)
                 except Exception as e: print('Powiadomienie:',e,flush=True)
                 for key,val,attrs in [('products',len(active),{}),('expiring_week',len(soon),{}),('expired',len(expired),{}),('next_expiry',active[0]['due'] if active else 'unknown',{}),('expiring_list',len(soon),{'products':[p['name'] for p in soon]})]:
-                    ha('states/sensor.ogarkit_mrozownik_'+key,{'state':val,'attributes':{'friendly_name':'Mroźownik '+key,'icon':'mdi:snowflake',**attrs}})
+                    ha('states/sensor.ogarkit_mrozownik_'+key,{'state':val,'attributes':{'friendly_name':'Mrozownik '+key,'icon':'mdi:snowflake',**attrs}})
         except Exception as e: print('HA:',e,flush=True)
         stop_event.wait(60)
 def read_photo(upload):

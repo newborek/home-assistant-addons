@@ -1,3 +1,7 @@
+# 0.5.0
+- Bezpośrednia integracja Rzeczownika i Serwisownika, wspólna transakcja rozchodu i zapisu serwisu.
+- Mrozownik: poprawiona nazwa.
+
 # 0.4.0
 - Mroźownik: produkty, zdjęcia, terminy, historia, widok zamrażarek, powiadomienia i czujniki HA.
 - Tabele frz_ we wspólnej bazie, bez migracji. Czujniki sensor.ogarkit_mrozownik_* nie kolidują ze starym dodatkiem.
