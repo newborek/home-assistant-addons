@@ -1,3 +1,6 @@
+# 0.5.2
+- Rzeczownik: opcjonalny filtr przedmiotów ze stanem większym od zera, współpracujący z wyszukiwarką.
+
 # 0.5.1
 - Lista udostępnionych części w Serwisowniku i automatyczne wyszukiwanie przy otwarciu czynności.
 
