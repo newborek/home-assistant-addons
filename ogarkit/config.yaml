@@ -1,5 +1,5 @@
 name: OgarKit
-version: '0.1.0'
+version: '0.2.0'
 slug: ogarkit
 description: Modułowy zestaw narzędzi domowych
 arch: [amd64, aarch64]
@@ -10,5 +10,13 @@ ingress_port: 8099
 panel_icon: mdi:toolbox-outline
 panel_title: OgarKit
 homeassistant_api: true
-options: {}
-schema: {}
+options:
+  ai_enabled: false
+  gemini_api_key: ''
+  gemini_model: gemini-3.1-flash-lite
+  ai_daily_limit: 450
+schema:
+  ai_enabled: bool
+  gemini_api_key: password
+  gemini_model: str
+  ai_daily_limit: int(1,450)
