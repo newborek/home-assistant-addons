@@ -1,3 +1,6 @@
+# 0.7.2
+- Rzeczownik: kompaktowa wyszukiwarka z ikonami mikrofonu i obiektywu, rozwijane panele AI, niższe filtry stanów bezpośrednio nad listą, uproszczony przycisk dodawania.
+
 # 0.7.1
 - Wspólny kreator dodawania we wszystkich modułach; Rzeczownik: ręcznie lub AI (głos/zdjęcie), weryfikacja przed zapisem. Pozostałe moduły: bezpośredni formularz ręczny.
 
