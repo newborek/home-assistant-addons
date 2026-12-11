@@ -1,3 +1,6 @@
+## 1.6.1
+- Fix text search visibility despite article display CSS; scope searches, normalize Polish characters and show result count.
+
 ## 1.6.0
 - Atomiczny, idempotentny rozchód części przez API, bez zapasów wypożyczonych.
 ## 1.5.0
