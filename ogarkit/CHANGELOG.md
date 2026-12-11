@@ -1,3 +1,6 @@
+# 0.7.2.1
+- Rzeczownik: jawne zamykanie paneli wyszukiwania AI i powrót do pola tekstowego.
+
 # 0.7.2
 - Rzeczownik: kompaktowa wyszukiwarka z ikonami mikrofonu i obiektywu, rozwijane panele AI, niższe filtry stanów bezpośrednio nad listą, uproszczony przycisk dodawania.
 
