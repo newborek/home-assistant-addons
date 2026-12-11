@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, abort
 from waitress import serve
 from core.database import init, connection
 from modules import MODULES
+from core import ai
 
 app = Flask(__name__)
 init()
@@ -12,6 +13,7 @@ app.register_blueprint(service, url_prefix='/module/serwisownik')
 from modules.mrozownik.routes import app as freezer, init as freezer_init, worker as freezer_worker
 freezer_init()
 app.register_blueprint(freezer, url_prefix='/module/mrozownik')
+ai.init()
 app.url_map.redirect_defaults=False
 app.config['MAX_CONTENT_LENGTH']=20*1024*1024
 
@@ -44,11 +46,26 @@ def module(slug):
         return redirect("./"+slug+"/")
     return render_template("module.html", module=MODULES[slug])
 
+@app.route("/ai-settings",methods=["GET","POST"])
+def ai_settings():
+    message=""
+    if request.method=="POST":
+        try:
+            if request.form.get("action")=="test":
+                message="Połączenie działa. Tokeny: "+str(ai.test())
+            else:
+                ai.save(request.form)
+                return redirect("./ai-settings?saved=1",code=303)
+        except ai.AIError as e:message=str(e)
+    cfg=ai.config()
+    public={k:v for k,v in cfg.items() if k in ("ai_enabled","gemini_model","ai_daily_limit")}
+    return render_template("ai.html",cfg=public,has_key=bool(cfg.get("gemini_api_key")),stats=ai.stats(),message=message or ("Zapisano ustawienia" if request.args.get("saved") else ""),modules=MODULES)
+
 @app.get("/health")
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.5.3"}
+    return {"status": "ok", "version": "0.6.0"}
 
 if __name__ == "__main__":
     import threading

@@ -1,3 +1,7 @@
+# 0.6.0
+- Centralny silnik Gemini, ustawienia, limity, statystyki i test połączenia.
+- Rzeczownik korzysta ze wspólnego silnika; zachowano wcześniejsze statystyki.
+
 # 0.5.3
 - Rzeczownik: trzy tryby filtra zapasów (Wszystkie, Na stanie, Stan zerowy).
 

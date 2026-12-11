@@ -1,0 +1,15 @@
+{% set asset = './static/style.css' %}{% extends "base.html" %}{% block content %}
+<header><div><h1>Ustawienia AI</h1><p>Wspólny silnik Gemini</p></div><a href="./">← OgarKit</a></header>
+{% if message %}<p role="status">{{message}}</p>{% endif %}
+<details open><summary>Konfiguracja</summary><form method="post" action="./ai-settings">
+<label><input type="checkbox" name="enabled" {% if cfg.ai_enabled %}checked{% endif %}> Włącz AI</label>
+<label>Klucz API Gemini<input type="password" name="key" autocomplete="new-password" placeholder="{{'Klucz zapisany – pozostaw puste' if has_key else 'Wprowadź klucz'}}"></label>
+<label><input type="checkbox" name="clear_key"> Usuń zapisany klucz</label>
+<label>Model<input name="model" value="{{cfg.gemini_model}}" required></label>
+<label>Limit dzienny<input type="number" name="limit" min="1" max="450" value="{{cfg.ai_daily_limit}}" required></label>
+<button name="action" value="save">Zapisz ustawienia</button></form>
+<form method="post" action="./ai-settings"><button name="action" value="test">Test połączenia</button></form></details>
+<details open><summary>Statystyki</summary><p>Dzisiaj: {{stats.calls}} / {{cfg.ai_daily_limit}} zapytań · {{stats.daily_tokens}} tokenów</p><p>Miesiąc: {{stats.monthly_calls}} zapytań · {{stats.monthly_tokens}} tokenów · {{stats.failures}} nieudanych</p>
+{% for m in stats.modules %}<p>{{modules[m.module].name if m.module in modules else 'OgarKit'}}: {{m.calls}} zapytań · {{m.tokens}} tokenów</p>{% endfor %}</details>
+<details><summary>Ostatnie błędy</summary>{% for e in stats.errors %}<p>{{e.day}} · {{e.module}} · {{e.kind}} · {{e.error}}</p>{% else %}<p>Brak błędów.</p>{% endfor %}</details>
+{% endblock %}

@@ -185,23 +185,14 @@ def ai_matches(data):
    if score<8:continue
    results.append({'id':i['id'],'name':i['name'],'category':i['category'],'photo':i['photo'],'unit':i['unit'],'locations':stocks[i['id']],'score':score})
  return sorted(results,key=lambda x:(-x['score'],x['name'].casefold()))[:30]
-def ai_config():
- try:
-  with open('/data/options.json') as f: return json.load(f)
- except (OSError,ValueError):return {}
+from core.ai import config as ai_config, stats as shared_stats, generate, AIError
 with db() as c:
  c.executescript("""
  CREATE TABLE IF NOT EXISTS integration_ids(item INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,uid TEXT NOT NULL UNIQUE);
  INSERT OR IGNORE INTO integration_ids SELECT id,lower(hex(randomblob(16))) FROM item;
  CREATE TRIGGER IF NOT EXISTS integration_item_insert AFTER INSERT ON item BEGIN INSERT INTO integration_ids VALUES (NEW.id,lower(hex(randomblob(16)))); END;
  """)
-def ai_dates():
- d=datetime.now(ZoneInfo('Europe/Warsaw'))
- return d.strftime('%Y-%m-%d'),d.strftime('%Y-%m')
-def ai_stats():
- day,month=ai_dates()
- with db() as c:
-  return dict(c.execute("SELECT COUNT(CASE WHEN day=? THEN 1 END) AS calls,COALESCE(SUM(CASE WHEN day=? THEN tokens END),0) AS daily_tokens,COALESCE(SUM(tokens),0) AS monthly_tokens,COUNT(CASE WHEN day=? AND kind IN ('photo','search') AND success=1 THEN 1 END) AS photos,COUNT(CASE WHEN kind IN ('photo','search') AND success=1 THEN 1 END) AS monthly_photos FROM ai_usage WHERE month=?",(day,day,day,month)).fetchone())
+def ai_stats():return shared_stats('rzeczownik')
 @app.route('/ai',methods=['POST'])
 def ai():
  cfg=ai_config()
@@ -223,32 +214,13 @@ def ai():
    with db() as c: cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name LIMIT 200')]
    parts=[{'text':'Rozpoznaj jeden główny przedmiot. Odpowiedz po polsku, krótko. Nie zgaduj producenta ani modelu; nieznane pola pozostaw puste. Ilość dodatnia, domyślnie 1. Podaj także synonimy nazwy jako tagi. Preferuj istniejące kategorie: '+json.dumps(cats,ensure_ascii=False)}, {'inline_data':{'mime_type':'image/jpeg','data':base64.b64encode(buf.getvalue()).decode()}}]
    schema={'type':'OBJECT','properties':{**{k:{'type':'STRING'} for k in ('name','category','description','manufacturer','model')},'quantity':{'type':'NUMBER'},'tags':{'type':'ARRAY','items':{'type':'STRING'}}},'required':['name','category','description','manufacturer','model','quantity','tags']}
-  payload=json.dumps({'contents':[{'parts':parts}],'generationConfig':{'responseMimeType':'application/json','responseSchema':schema}}).encode()
-  with AI_LOCK:
-   for attempt in range(3):
-    day,month=ai_dates()
-    with db() as c:
-     c.execute('BEGIN IMMEDIATE')
-     if c.execute('SELECT COUNT(*) FROM ai_usage WHERE day=?',(day,)).fetchone()[0]>=min(450,max(1,int(cfg.get('ai_daily_limit',450)))):return jsonify(error='Osiągnięto lokalny limit dzienny'),429
-     uid=c.execute('INSERT INTO ai_usage(day,month,kind) VALUES (?,?,?)',(day,month,'test' if test else 'search' if search else 'photo')).lastrowid
-    req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',data=payload,headers={'Content-Type':'application/json','x-goog-api-key':cfg['gemini_api_key']})
-    try:
-     with urllib.request.urlopen(req,timeout=25) as resp: result=json.load(resp)
-     break
-    except urllib.error.HTTPError as e:
-     if e.code==503 and attempt<2:time.sleep(2**(attempt+1));continue
-     return jsonify(error='Gemini HTTP '+str(e.code)+'. Sprawdź model, klucz lub limit.'),502
-   tokens=int(result.get('usageMetadata',{}).get('totalTokenCount',0))
-   with db() as c:c.execute('UPDATE ai_usage SET tokens=? WHERE id=?',(tokens,uid))
-   raw=''.join(p.get('text','') for p in result['candidates'][0]['content']['parts'] if not p.get('thought'))
-   data=json.loads(raw)
-   if not isinstance(data,dict):raise ValueError('Nieprawidłowa odpowiedź AI')
-   if test and data.get('ok') is not True:raise ValueError('Test nieudany')
-   if not test:
-    if not isinstance(data.get('name'),str) or not data['name'].strip():raise ValueError('Nie rozpoznano przedmiotu')
-    data['quantity']=qty(data.get('quantity',1))
-   with db() as c:c.execute('UPDATE ai_usage SET success=1 WHERE id=?',(uid,))
-   return jsonify(data=data,tokens=tokens,matches=ai_matches(data) if search else [])
+  data,tokens=generate('rzeczownik','test' if test else 'search' if search else 'photo',parts,schema)
+  if test and data.get('ok') is not True:raise ValueError('Test nieudany')
+  if not test:
+   if not isinstance(data.get('name'),str) or not data['name'].strip():raise ValueError('Nie rozpoznano przedmiotu')
+   data['quantity']=qty(data.get('quantity',1))
+  return jsonify(data=data,tokens=tokens,matches=ai_matches(data) if search else [])
+ except AIError as e:return jsonify(error=str(e)),e.status
  except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
   return jsonify(error='Nie udało się przetworzyć zdjęcia lub odpowiedzi AI. Sprawdź plik i połączenie.'),400
 
