@@ -1,3 +1,6 @@
+# 0.5.3
+- Rzeczownik: trzy tryby filtra zapasów (Wszystkie, Na stanie, Stan zerowy).
+
 # 0.5.2
 - Rzeczownik: opcjonalny filtr przedmiotów ze stanem większym od zera, współpracujący z wyszukiwarką.
 
