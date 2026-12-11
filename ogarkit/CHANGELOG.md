@@ -1,3 +1,8 @@
+# 0.3.0
+- Serwisownik: urządzenia, czynności, liczniki, historia, zadania, magazyn i powiadomienia.
+- Tabele svc_ we wspólnej bazie, bez importu danych.
+- Integracja z Rzeczownikiem odłożona do 0.5.0.
+
 # 0.2.0
 - Rzeczownik: przeniesienie funkcji inwentarza, lokalizacji, zdjęć, QR, historii i dotychczasowego AI.
 - Wspólna baza ogarkit.db; bez importu starych danych.

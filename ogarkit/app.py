@@ -7,6 +7,9 @@ app = Flask(__name__)
 init()
 from modules.rzeczownik.routes import app as inventory
 app.register_blueprint(inventory, url_prefix='/module/rzeczownik')
+from modules.serwisownik.routes import app as service, worker
+app.register_blueprint(service, url_prefix='/module/serwisownik')
+app.url_map.redirect_defaults=False
 app.config['MAX_CONTENT_LENGTH']=12*1024*1024
 
 @app.get("/")
@@ -34,15 +37,17 @@ def module(slug):
         row = db.execute("SELECT enabled FROM modules WHERE slug=?", (slug,)).fetchone()
     if not row or not row[0]:
         abort(404)
-    if slug == "rzeczownik":
-        return redirect("./rzeczownik/")
+    if slug in ("rzeczownik","serwisownik"):
+        return redirect("./"+slug+"/")
     return render_template("module.html", module=MODULES[slug])
 
 @app.get("/health")
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.2.0"}
+    return {"status": "ok", "version": "0.3.0"}
 
 if __name__ == "__main__":
+    import threading
+    threading.Thread(target=worker,daemon=True).start()
     serve(app, host="0.0.0.0", port=8099)
