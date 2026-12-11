@@ -45,7 +45,7 @@ def module(slug):
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.3.0"}
+    return {"status": "ok", "version": "0.3.1"}
 
 if __name__ == "__main__":
     import threading

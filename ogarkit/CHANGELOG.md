@@ -1,3 +1,6 @@
+# 0.3.1
+- Poprawiono wszystkie odwołania task.* i product.* w SQL Serwisownika po zmianie nazw tabel.
+
 # 0.3.0
 - Serwisownik: urządzenia, czynności, liczniki, historia, zadania, magazyn i powiadomienia.
 - Tabele svc_ we wspólnej bazie, bez importu danych.

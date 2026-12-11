@@ -42,7 +42,7 @@ def localnow(cfg):
  return datetime.datetime.now(ZoneInfo(cfg['timezone']))
 def plan(c,cfg,overdue=False):
  today=localnow(cfg).date(); selected=[]
- for t in c.execute('SELECT task.*,svc_device.name AS device_name,svc_device.reading,svc_device.unit FROM svc_task JOIN svc_device ON svc_device.id=svc_task.device ORDER BY svc_device.id,svc_task.id'):
+ for t in c.execute('SELECT svc_task.*,svc_device.name AS device_name,svc_device.reading,svc_device.unit FROM svc_task JOIN svc_device ON svc_device.id=svc_task.device ORDER BY svc_device.id,svc_task.id'):
   limits=[]
   if t['last'] and (t['months'] or t['days']):
    start=datetime.date.fromisoformat(t['last']); m=start.month-1+t['months']; y=start.year+m//12; m=m%12+1
@@ -55,7 +55,7 @@ def plan(c,cfg,overdue=False):
 def shopping(c,selected):
  needs={}
  for t,_ in selected:
-  for m in c.execute('SELECT product.*,svc_material.qty AS required FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?',(t['id'],)):
+  for m in c.execute('SELECT svc_product.*,svc_material.qty AS required FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?',(t['id'],)):
    needs[m['id']]=needs.get(m['id'],0)+m['required']
  result=[]
  for p in c.execute('SELECT * FROM svc_product ORDER BY name'):
@@ -85,7 +85,7 @@ def tick():
     if buys:lines+=['Do kupienia:']+[f"• {n:g} {p['unit']} – {p['name']}" for p,n in buys]
     if key=='fri':
      for t,_ in items:
-      mats=c.execute('SELECT product.*,svc_material.qty AS required FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?',(t['id'],)).fetchall()
+      mats=c.execute('SELECT svc_product.*,svc_material.qty AS required FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?',(t['id'],)).fetchall()
       lines += [f"  {t['name']}: {m['name']} – "+('brak' if m['qty']<m['required'] else m['location'] or 'lokalizacja nieznana') for m in mats]
    if lines:notify(cfg,'Serwisownik – '+title,'\n'.join(lines))
    c.execute('INSERT INTO svc_sent VALUES(?)',(stamp,));c.commit()
@@ -199,8 +199,8 @@ def index():
   products=c.execute("SELECT * FROM svc_product ORDER BY name COLLATE NOCASE").fetchall(); locations=sorted({p["location"] for p in products if p["location"]}); materials={}
   for d in devices:
    todos[d['id']]=c.execute("SELECT * FROM svc_todo WHERE device=? ORDER BY id",(d['id'],)).fetchall(); open_counts[d['id']]=sum(not q['done'] for q in todos[d['id']]); tasks[d['id']]=[]
-   for t in c.execute('SELECT task.*,svc_device.reading,svc_device.unit FROM svc_task JOIN svc_device ON svc_device.id=svc_task.device WHERE svc_device.id=?',(d['id'],)):
-    materials[t["id"]]=c.execute("SELECT product.*,svc_material.qty AS required,svc_product.qty<svc_material.qty AS missing FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?",(t["id"],)).fetchall()
+   for t in c.execute('SELECT svc_task.*,svc_device.reading,svc_device.unit FROM svc_task JOIN svc_device ON svc_device.id=svc_task.device WHERE svc_device.id=?',(d['id'],)):
+    materials[t["id"]]=c.execute("SELECT svc_product.*,svc_material.qty AS required,svc_product.qty<svc_material.qty AS missing FROM svc_material JOIN svc_product ON svc_product.id=svc_material.product WHERE task=?",(t["id"],)).fetchall()
     s=status(t); tasks[d['id']].append((t,s)); histories[t['id']]=c.execute('SELECT * FROM svc_history WHERE task=? ORDER BY date DESC,id DESC',(t['id'],)).fetchall(); counts[0]+=s[0]=='red'; counts[1]+=s[0]=='amber'
   gtj_counts={r['task']:r['n'] for r in c.execute('SELECT task,COUNT(*) AS n FROM svc_gtj_material GROUP BY task')}
   cfg=settings(c); buys=shopping(c,plan(c,cfg))
