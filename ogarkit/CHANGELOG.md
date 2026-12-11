@@ -1,3 +1,6 @@
+# 0.7.1
+- Wspólny kreator dodawania we wszystkich modułach; Rzeczownik: ręcznie lub AI (głos/zdjęcie), weryfikacja przed zapisem. Pozostałe moduły: bezpośredni formularz ręczny.
+
 # 0.7.0
 - Dokumentator: lokalne archiwum PDF i zdjęć, metadane, kategorie, tagi, wyszukiwanie, edycja i pobieranie.
 - Moduł włączany w ustawieniach OgarKit. Bez OCR i AI na tym etapie.
