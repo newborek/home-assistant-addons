@@ -33,7 +33,7 @@ def call(c,path,payload=None):
   i=c.execute('INSERT INTO item(name,unit,category,note,tags,service_shared) VALUES (?,?,?,?,?,1)',(name,unit,cat,p.get('note',''),p.get('tags',''))).lastrowid
   if n:c.execute('INSERT INTO stock VALUES (?,?,?)',(i,loc,n))
   log(c,'Serwisownik: dodano '+name)
-  return {'id':c.execute('SELECT uid FROM integration_ids WHERE item=?',(i,)).fetchone()[0]}
+  return {'id':c.execute('SELECT uid FROM integration_ids WHERE item=?',(i,)).fetchone()[0],'name':name,'unit':unit}
  if path=='consume' and payload:
   for p in payload['items']:
    row=c.execute('SELECT item.id,item.name,item.unit FROM item JOIN integration_ids ON item.id=integration_ids.item WHERE uid=? AND service_shared=1',(p['id'],)).fetchone()

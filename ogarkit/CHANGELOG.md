@@ -1,3 +1,8 @@
+# 0.6.1
+- Rzeczownik: dyktowanie i tekstowe polecenia AI, dodawanie z potwierdzeniem, wyszukiwanie i sugestie podobnych przedmiotów.
+- Poprawione prompty i tagi; instrukcja w osobnym pliku.
+- Poprawka odpowiedzi tworzenia części z Serwisownika.
+
 # 0.6.0
 - Centralny silnik Gemini, ustawienia, limity, statystyki i test połączenia.
 - Rzeczownik korzysta ze wspólnego silnika; zachowano wcześniejsze statystyki.
