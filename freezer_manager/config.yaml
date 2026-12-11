@@ -1,5 +1,5 @@
 name: Freezer Manager
-version: '1.4.0'
+version: '1.5.0'
 slug: freezer_manager
 description: Zarządzanie zawartością zamrażarek
 arch: [amd64, aarch64]
