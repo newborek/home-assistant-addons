@@ -68,12 +68,14 @@ def ai_settings():
 def health():
     with connection() as db:
         db.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "0.7.4.10"}
+    return {"status": "ok", "version": "0.7.4.11"}
 
 if __name__ == "__main__":
     import threading
     threading.Thread(target=worker,daemon=True).start()
     threading.Thread(target=freezer_worker,daemon=True).start()
+    from modules.mrozownik.routes import door_worker
+    threading.Thread(target=door_worker,daemon=True).start()
     from modules.dokumentator.ocr import worker as ocr_worker
     threading.Thread(target=ocr_worker,daemon=True).start()
     serve(app, host="0.0.0.0", port=8099)

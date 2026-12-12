@@ -1,3 +1,6 @@
+# 0.7.4.11
+- Kompaktowy powrót do OgarKit, akcje edycji dokumentów, udostępnianie plików z fallbackiem pobrania, opcjonalne monitorowanie drzwi zamrażarki.
+
 # 0.7.4.10
 - Obrót zdjęcia przed zapisem, obrót zapisanych zdjęć i stron PDF, zachowanie poprzedniego pliku przy pierwszym obrocie i ponowne OCR. Jawna orientacja EXIF przy skanowaniu.
 

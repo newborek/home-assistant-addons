@@ -20,6 +20,9 @@ def db():
 def init():
     with db() as c:
         c.executescript('''CREATE TABLE IF NOT EXISTS frz_freezer(id INTEGER PRIMARY KEY,name TEXT NOT NULL); CREATE TABLE IF NOT EXISTS frz_location(id INTEGER PRIMARY KEY,freezer INTEGER REFERENCES frz_freezer(id),name TEXT NOT NULL); CREATE TABLE IF NOT EXISTS frz_category(id INTEGER PRIMARY KEY,name TEXT UNIQUE,months INTEGER NOT NULL, icon TEXT NOT NULL, color TEXT NOT NULL); CREATE TABLE IF NOT EXISTS frz_product(id INTEGER PRIMARY KEY,name TEXT NOT NULL,qty REAL NOT NULL,unit TEXT NOT NULL,location INTEGER REFERENCES frz_location(id),category INTEGER REFERENCES frz_category(id),frozen TEXT NOT NULL,due TEXT NOT NULL,notes TEXT,used TEXT,photo BLOB); CREATE TABLE IF NOT EXISTS frz_settings(key TEXT PRIMARY KEY,value TEXT);''')
+        for name,definition in [('door_entity',"TEXT NOT NULL DEFAULT ''"),('door_enabled','INTEGER NOT NULL DEFAULT 0'),('door_delay','INTEGER NOT NULL DEFAULT 30'),('door_min','INTEGER NOT NULL DEFAULT 3'),('door_alarm','INTEGER NOT NULL DEFAULT 0'),('door_alarm_seconds','INTEGER NOT NULL DEFAULT 120'),('door_notify',"TEXT NOT NULL DEFAULT ''")]:
+            if name not in [r[1] for r in c.execute('PRAGMA table_info(frz_freezer)')]:
+                c.execute('ALTER TABLE frz_freezer ADD COLUMN '+name+' '+definition)
         if 'layout' not in [r[1] for r in c.execute('PRAGMA table_info(frz_freezer)')]:
             c.execute("ALTER TABLE frz_freezer ADD COLUMN layout TEXT NOT NULL DEFAULT 'standard'")
         if not c.execute("SELECT 1 FROM frz_settings WHERE key='initialized'").fetchone():
@@ -74,8 +77,12 @@ def too_large(e):
     return redirect('./?error=Zdjecie+przekracza+limit+20+MB')
 @app.get('/')
 def index():
+    contacts=[]
+    try:
+        contacts=[x for x in ha_states() if x['entity_id'].startswith('binary_sensor.') and x.get('attributes',{}).get('device_class') in ('door','opening','window','garage_door')]
+    except Exception: pass
     with db() as c:
-        return render_template_string(HTML,products=rows(c),locations=c.execute('SELECT l.id,l.name,l.freezer AS freezer_id,f.name AS freezer FROM frz_location l JOIN frz_freezer f ON l.freezer=f.id ORDER BY f.id,l.id').fetchall(),freezers=c.execute('SELECT * FROM frz_freezer').fetchall(),cats=c.execute('SELECT * FROM frz_category ORDER BY name').fetchall(),s=settings(c),today=today().isoformat(),date=date,now=today(),edit=request.args.get('edit',type=int),adding=request.args.get('add')=='1',error=request.args.get('error',''),icons=ICONS,icon_names=ICON_NAMES)
+        return render_template_string(HTML,contacts=contacts,products=rows(c),locations=c.execute('SELECT l.id,l.name,l.freezer AS freezer_id,f.name AS freezer FROM frz_location l JOIN frz_freezer f ON l.freezer=f.id ORDER BY f.id,l.id').fetchall(),freezers=c.execute('SELECT * FROM frz_freezer').fetchall(),cats=c.execute('SELECT * FROM frz_category ORDER BY name').fetchall(),s=settings(c),today=today().isoformat(),date=date,now=today(),edit=request.args.get('edit',type=int),adding=request.args.get('add')=='1',error=request.args.get('error',''),icons=ICONS,icon_names=ICON_NAMES)
 @app.post('/action')
 def action():
     f=request.form; a=f.get('action')
@@ -115,6 +122,14 @@ def action():
                     for name in ['Półka '+str(i) for i in range(1,5)]+['Szuflada '+str(i) for i in range(1,3)]+['Kieszeń '+str(i) for i in range(1,4)]:
                         if not c.execute('SELECT 1 FROM frz_location WHERE freezer=? AND name=? COLLATE NOCASE',(f['id'],name)).fetchone():
                             c.execute('INSERT INTO frz_location(freezer,name) VALUES (?,?)',(f['id'],name))
+            elif a=='door_settings':
+                import re
+                entity=f.get('door_entity',''); service=f.get('door_notify','').strip()
+                enabled=int('door_enabled' in f); delay=int(f['door_delay']); minimum=int(f['door_min']); alarm=int('door_alarm' in f); seconds=int(f['door_alarm_seconds'])
+                assert (not entity or re.fullmatch(r'binary_sensor\.[a-z0-9_]+',entity)) and (not enabled or entity)
+                assert not service or re.fullmatch(r'notify\.[a-z0-9_]+',service)
+                assert 0<=delay<=600 and 0<=minimum<=120 and 10<=seconds<=3600
+                c.execute('UPDATE frz_freezer SET door_entity=?,door_enabled=?,door_delay=?,door_min=?,door_alarm=?,door_alarm_seconds=?,door_notify=? WHERE id=?',(entity,enabled,delay,minimum,alarm,seconds,service,f['id']))
             elif a=='rename_freezer':
                 assert f['name'].strip()
                 c.execute('UPDATE frz_freezer SET name=? WHERE id=?',(f['name'].strip(),f['id']))
@@ -147,10 +162,10 @@ def action():
         params={'error':'Nie zapisano: '+(str(e) or 'sprawdź dane')}
         if a=='save': params.update({'edit':f['id']} if f.get('id') else {'add':'1'})
         if a in ('location','rename','remove_location','transfer_location'): params['sub']=2
-        if a in ('freezer','rename_freezer','remove_freezer','freezer_layout'): params['sub']=1
+        if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings'): params['sub']=1
         return redirect('./?'+urlencode(params)+('#settings' if a in ('settings','test') or 'sub' in params else '#freezers' if f.get('return_view')=='freezers' else ''))
     if a in ('settings','test'): return redirect('./?success='+('test' if a=='test' else 'settings')+'#settings')
-    if a in ('freezer','rename_freezer','remove_freezer','freezer_layout'): return redirect('./?sub=1#settings')
+    if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings'): return redirect('./?sub=1#settings')
     if a in ('location','rename','remove_location','transfer_location'): return redirect('./?sub=2#settings')
     if a=='consume' and f.get('return_view')=='freezers': return redirect('./#freezers')
     return redirect('./')
@@ -162,3 +177,47 @@ def check_enabled():
     with db() as c:
         row=c.execute("SELECT enabled FROM modules WHERE slug='mrozownik'").fetchone()
     if not row or not row[0]:abort(404)
+
+def ha_states():
+    r=requests.get('http://supervisor/core/api/states',headers={'Authorization':'Bearer '+os.environ['SUPERVISOR_TOKEN']},timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+def door_worker():
+    tracked={}
+    while not stop_event.is_set():
+        try:
+            with db() as c:
+                enabled=c.execute("SELECT enabled FROM modules WHERE slug='mrozownik'").fetchone()
+                freezers=c.execute('SELECT * FROM frz_freezer WHERE door_enabled=1 AND door_entity!=\'\'').fetchall() if enabled and enabled[0] else []
+                s=settings(c)
+            if not freezers:
+                tracked.clear();stop_event.wait(5);continue
+            states={x['entity_id']:x['state'] for x in ha_states()}
+            now=time.monotonic()
+            tracked={k:v for k,v in tracked.items() if k in {f['id'] for f in freezers}}
+            for f in freezers:
+                key=f['id']; entity=f['door_entity']; state=states.get(entity)
+                if state not in ('on','off'):
+                    tracked.pop(key,None);continue
+                t=tracked.get(key)
+                if not t or t['entity']!=entity:
+                    tracked[key]={'entity':entity,'state':state,'opened':now if state=='on' else None,'due':None,'alarm':False};continue
+                if state=='on' and t['state']=='off':
+                    t.update(opened=now,due=None,alarm=False)
+                if state=='off' and t['state']=='on':
+                    if t['opened'] is not None and now-t['opened']>=f['door_min']:t['due']=now+f['door_delay']
+                    t['opened']=None
+                t['state']=state
+                service=f['door_notify'] or s['notify']
+                if not service.startswith('notify.'):continue
+                path=s['click_path'].rstrip('/')+'/module/mrozownik/?freezer='+str(key)
+                if state=='on' and f['door_alarm'] and not t['alarm'] and t['opened'] is not None and now-t['opened']>=f['door_alarm_seconds']:
+                    ha('services/notify/'+service.split('.',1)[1],{'title':'Mrozownik – otwarte drzwi','message':f['name']+': sprawdź drzwi.','data':{'clickAction':path,'url':path}})
+                    t['alarm']=True
+                if state=='off' and t['due'] is not None and now>=t['due']:
+                    ha('services/notify/'+service.split('.',1)[1],{'title':'Mrozownik – '+f['name'],'message':'Czy coś wyjąłeś lub dodałeś? Dotknij, aby zaktualizować zawartość.','data':{'clickAction':path,'url':path}})
+                    t['due']=None
+        except Exception as e:
+            print('Mrozownik kontaktron:',type(e).__name__,flush=True)
+        stop_event.wait(2)
