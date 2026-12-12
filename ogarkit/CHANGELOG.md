@@ -1,3 +1,6 @@
+# 0.7.3
+- Dokumentator: lokalny OCR pol+eng, ekstrakcja PDF, kolejka w tle, wyszukiwanie treści, podgląd tekstu i ponawianie OCR. Limit 50 stron i 500 tys. znaków.
+
 # 0.7.2.2
 - Dokumentator: lista wyboru kategorii, dodawanie w formularzu, zakładka zarządzania kategoriami, zmiana nazwy wraz z dokumentami, blokada usuwania zajętych kategorii.
 

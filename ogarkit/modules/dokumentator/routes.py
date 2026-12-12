@@ -3,6 +3,7 @@ from datetime import date
 from flask import Blueprint, request, render_template, redirect, abort, send_file, jsonify
 from core.database import connection
 from PIL import Image, ImageOps
+from . import ocr
 
 app=Blueprint('dokumentator',__name__)
 def init():
@@ -13,6 +14,7 @@ def init():
    c.executemany("INSERT OR IGNORE INTO doc_category VALUES (?)",[(x,) for x in ('Paragony','Faktury','Instrukcje','Gwarancje','Umowy','Inne')])
    c.execute('INSERT INTO schema_version VALUES (3)')
   c.execute("INSERT OR IGNORE INTO schema_version VALUES (2)")
+ ocr.init()
 
 @app.before_request
 def enabled():
@@ -43,7 +45,7 @@ def upload(f):
 def index():
  with connection() as c:
   c.row_factory=sqlite3.Row
-  docs=c.execute("SELECT id,title,category,tags,note,doc_date,filename,mime,created,length(content) size FROM doc_document ORDER BY doc_date DESC,created DESC").fetchall()
+  docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
   cats=[x[0] for x in c.execute('SELECT name FROM doc_category ORDER BY name')]
  return render_template('dokumentator.html',docs=docs,cats=cats,error=request.args.get('error',''))
 
@@ -59,7 +61,9 @@ def save():
     if not c.execute('UPDATE doc_document SET title=?,category=?,tags=?,note=?,doc_date=? WHERE id=?',(*values,ident)).rowcount:abort(404)
    else:
     raw,mime,ext=upload(request.files.get('file'))
-    c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content) VALUES (?,?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,*values,values[0]+'.'+ext,mime,raw))
+    ident=uuid.uuid4().hex
+    c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content) VALUES (?,?,?,?,?,?,?,?,?)',(ident,*values,values[0]+'.'+ext,mime,raw))
+    c.execute('INSERT INTO doc_ocr(id) VALUES (?)',(ident,))
  except (ValueError,OSError,Image.DecompressionBombError) as e:
   return redirect('./?'+urlencode({'error':'Nie zapisano: '+str(e)[:200]}),303)
  return redirect('./',303)
@@ -97,3 +101,25 @@ def category():
     c.execute('DELETE FROM doc_category WHERE name=?',(old,))
  except sqlite3.IntegrityError:return jsonify(error='Kategoria o tej nazwie już istnieje.'),409
  return jsonify(name=name)
+
+@app.get('/ocr-search')
+def ocr_search():
+ words=ocr.normalize(request.args.get('q','')[:500]).split()[:20]
+ if not words:return jsonify(ids=[])
+ with connection() as c:
+  c.create_function('docnorm',1,ocr.normalize)
+  ids=[r[0] for r in c.execute("SELECT d.id FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id WHERE "+' AND '.join("instr(coalesce(o.normalized,'') || ' ' || docnorm(d.title || ' ' || d.category || ' ' || d.tags || ' ' || d.note || ' ' || d.doc_date),?)>0" for _ in words),words)]
+ return jsonify(ids=ids)
+
+@app.get('/ocr/<ident>')
+def ocr_text(ident):
+ with connection() as c:
+  row=c.execute('SELECT status,text,message FROM doc_ocr WHERE id=?',(ident,)).fetchone()
+ if not row:abort(404)
+ return jsonify(status=row[0],text=row[1],message=row[2])
+
+@app.post('/ocr/<ident>/retry')
+def ocr_retry(ident):
+ with connection() as c:
+  c.execute("UPDATE doc_ocr SET status='pending',message='' WHERE id=? AND status IN ('done','error')",(ident,))
+ return redirect('../../',303)
