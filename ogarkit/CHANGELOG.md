@@ -1,3 +1,6 @@
+# 0.7.2.2
+- Dokumentator: lista wyboru kategorii, dodawanie w formularzu, zakładka zarządzania kategoriami, zmiana nazwy wraz z dokumentami, blokada usuwania zajętych kategorii.
+
 # 0.7.2.1
 - Rzeczownik: jawne zamykanie paneli wyszukiwania AI i powrót do pola tekstowego.
 

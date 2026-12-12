@@ -1,6 +1,6 @@
 import sqlite3, uuid, io
 from datetime import date
-from flask import Blueprint, request, render_template, redirect, abort, send_file
+from flask import Blueprint, request, render_template, redirect, abort, send_file, jsonify
 from core.database import connection
 from PIL import Image, ImageOps
 
@@ -9,7 +9,9 @@ def init():
  with connection() as c:
   c.execute("""CREATE TABLE IF NOT EXISTS doc_document(id TEXT PRIMARY KEY,title TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,note TEXT NOT NULL,doc_date TEXT NOT NULL,filename TEXT NOT NULL,mime TEXT NOT NULL,content BLOB NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP)""")
   c.execute("CREATE TABLE IF NOT EXISTS doc_category(name TEXT PRIMARY KEY COLLATE NOCASE)")
-  c.executemany("INSERT OR IGNORE INTO doc_category VALUES (?)",[(x,) for x in ('Paragony','Faktury','Instrukcje','Gwarancje','Umowy','Inne')])
+  if not c.execute('SELECT 1 FROM schema_version WHERE version=3').fetchone():
+   c.executemany("INSERT OR IGNORE INTO doc_category VALUES (?)",[(x,) for x in ('Paragony','Faktury','Instrukcje','Gwarancje','Umowy','Inne')])
+   c.execute('INSERT INTO schema_version VALUES (3)')
   c.execute("INSERT OR IGNORE INTO schema_version VALUES (2)")
 
 @app.before_request
@@ -19,7 +21,7 @@ def enabled():
 
 def metadata(f):
  title=f.get('title','').strip();category=f.get('category','').strip();tags=f.get('tags','').strip();note=f.get('note','').strip();day=f.get('doc_date','').strip()
- if not title or len(title)>250 or len(category)>100 or len(tags)>1000 or len(note)>10000:raise ValueError('Sprawdź nazwę i długość pól.')
+ if category=='__og_new__' or not title or len(title)>250 or len(category)>100 or len(tags)>1000 or len(note)>10000:raise ValueError('Sprawdź nazwę i długość pól.')
  if day:date.fromisoformat(day)
  return title,category,tags,note,day
 
@@ -76,3 +78,22 @@ def file(ident):
 def delete(ident):
  with connection() as c:c.execute('DELETE FROM doc_document WHERE id=?',(ident,))
  return redirect('../',303)
+
+@app.post('/category')
+def category():
+ f=request.form;op=f.get('op','add');name=f.get('name','').strip();old=f.get('old','').strip()
+ if op not in ('add','rename','delete') or (op!='delete' and (not name or len(name)>100)):return jsonify(error='Podaj nazwę kategorii (maks. 100 znaków).'),400
+ try:
+  with connection() as c:
+   c.execute('BEGIN IMMEDIATE')
+   if op=='add':
+    c.execute('INSERT OR IGNORE INTO doc_category VALUES (?)',(name,))
+    name=c.execute('SELECT name FROM doc_category WHERE name=?',(name,)).fetchone()[0]
+   elif op=='rename':
+    if not c.execute('UPDATE doc_category SET name=? WHERE name=?',(name,old)).rowcount:return jsonify(error='Nie znaleziono kategorii.'),404
+    c.execute('UPDATE doc_document SET category=? WHERE category=? COLLATE NOCASE',(name,old))
+   else:
+    if c.execute('SELECT 1 FROM doc_document WHERE category=? COLLATE NOCASE',(old,)).fetchone():return jsonify(error='Kategoria zawiera dokumenty. Najpierw zmień ich kategorię.'),409
+    c.execute('DELETE FROM doc_category WHERE name=?',(old,))
+ except sqlite3.IntegrityError:return jsonify(error='Kategoria o tej nazwie już istnieje.'),409
+ return jsonify(name=name)
