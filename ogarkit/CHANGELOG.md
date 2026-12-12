@@ -1,3 +1,6 @@
+# 0.7.3.1
+- Dokumentator: zwijane karty, automatyczny status OCR co 3 sekundy, dokładniejsze komunikaty błędów.
+
 # 0.7.3
 - Dokumentator: lokalny OCR pol+eng, ekstrakcja PDF, kolejka w tle, wyszukiwanie treści, podgląd tekstu i ponawianie OCR. Limit 50 stron i 500 tys. znaków.
 

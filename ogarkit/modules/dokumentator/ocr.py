@@ -67,7 +67,11 @@ def worker():
     status='done'
    except Exception as e:
     log.warning('OCR %s: %s',ident,type(e).__name__)
-    value='';message='Nie udało się odczytać dokumentu. Sprawdź plik i ponów OCR.';status='error'
+    value='';status='error'
+    if isinstance(e,subprocess.TimeoutExpired):message='Przekroczono czas OCR. Ponów próbę.'
+    elif isinstance(e,FileNotFoundError):message='Brak programu OCR w kontenerze.'
+    elif isinstance(e,subprocess.CalledProcessError):message='Błąd programu '+str(e.cmd[0])+' (kod '+str(e.returncode)+').'
+    else:message='Nie udało się odczytać dokumentu ('+type(e).__name__+').'
    with connection() as c:
     c.execute("UPDATE doc_ocr SET status=?,text=?,normalized=?,message=? WHERE id=? AND status='processing'",(status,value,normalize(value),message,ident))
   except Exception:

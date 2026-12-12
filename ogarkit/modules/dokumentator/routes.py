@@ -123,3 +123,11 @@ def ocr_retry(ident):
  with connection() as c:
   c.execute("UPDATE doc_ocr SET status='pending',message='' WHERE id=? AND status IN ('done','error')",(ident,))
  return redirect('../../',303)
+
+@app.get('/ocr-status')
+def ocr_status():
+ with connection() as c:
+  rows=c.execute('SELECT id,status,message FROM doc_ocr').fetchall()
+ response=jsonify({r[0]:{'status':r[1],'message':r[2]} for r in rows})
+ response.headers['Cache-Control']='no-store'
+ return response
