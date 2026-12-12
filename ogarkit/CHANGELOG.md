@@ -1,3 +1,6 @@
+# 0.7.4.3
+- Dokumentator: monochromatyczna ikona kłódki SVG dopasowana do motywu.
+
 # 0.7.4.2
 - Dokumentator: przycisk AI ze zdjęcia bezpośrednio pod przełącznikiem prywatności, przed metadanymi.
 
