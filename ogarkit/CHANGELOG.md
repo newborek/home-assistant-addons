@@ -1,3 +1,7 @@
+# 0.7.4.14
+- Mrozownik: równorzędne przyciski Anuluj i Zapisz w formularzu produktu.
+- Nawigacja z formularza bez zmian nie wymaga potwierdzenia; niezapisane zmiany wymagają potwierdzenia odrzucenia.
+
 # 0.7.4.13
 - Mrozownik: lokalna nawigacja zakładek bez przeładowania strony, również po zapisie ustawień.
 - Lista kontaktronów pobierana asynchronicznie po otwarciu konfiguracji drzwi.
