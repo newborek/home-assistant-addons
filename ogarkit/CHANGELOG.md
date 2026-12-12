@@ -1,3 +1,6 @@
+# 0.7.4.8
+- Automatyczne nazwy dokumentów z trwałym licznikiem, AI może zastąpić wyłącznie nazwę automatyczną lub pustą. Podgląd: niezależny zoom obrazu, stały przycisk zamknięcia, dopasowanie i ukrycie strzałek dla jednej strony.
+
 # 0.7.4.7
 - Wybór osoby z listy dla wszystkich dokumentów, lokalne rozpoznawanie oznaczonych danych osobowych niezależnie od kategorii, monochromatyczne ikony PDF i zdjęć, lokalne miniatury i podgląd stron z powiększeniem.
 
