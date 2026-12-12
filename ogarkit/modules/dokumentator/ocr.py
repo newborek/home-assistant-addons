@@ -79,7 +79,7 @@ def worker():
      if match:
       candidate=match.group(1).strip()
       if re.fullmatch(r"[^\W\d_]+(?:[- ][^\W\d_]+){1,3}",candidate):
-       c.execute("UPDATE doc_document SET person=? WHERE id=? AND person='' AND category='Badania lekarskie'",(candidate,ident))
+       c.execute("UPDATE doc_document SET person=? WHERE id=? AND person=''",(candidate,ident))
   except Exception:
    log.exception('Document OCR worker')
    time.sleep(5)

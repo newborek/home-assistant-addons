@@ -75,6 +75,7 @@ def save():
   mode=f.get('privacy','private')
   if mode not in ('standard','masked','private'):raise ValueError('Nieprawidłowy tryb prywatności.')
   person=f.get('person','').strip()[:150]
+  if person=='__og_person__':raise ValueError('Wybierz osobę.')
   if values[1]=='Badania lekarskie' and mode=='standard':mode='masked'
   private=int(mode=='private');masked=int(mode=='masked')
   with connection() as c:
@@ -231,3 +232,50 @@ def scan_pdf():
   out.seek(0)
   return send_file(out,mimetype='application/pdf',download_name='skan.pdf',max_age=0)
  except (ValueError,OSError,Image.DecompressionBombError):return jsonify(error='Nie udało się połączyć stron.'),400
+
+def preview_source(ident):
+ with connection() as c:
+  row=c.execute('SELECT content,mime FROM doc_document WHERE id=?',(ident,)).fetchone()
+ if not row:abort(404)
+ return row
+
+@app.get('/preview-info/<ident>')
+def preview_info(ident):
+ import tempfile,re,subprocess
+ from pathlib import Path
+ raw,mime=preview_source(ident)
+ pages=1
+ if mime=='application/pdf':
+  try:
+   with tempfile.TemporaryDirectory(prefix='ogarkit-preview-') as tmp:
+    p=Path(tmp)/'input.pdf';p.write_bytes(raw)
+    match=re.search(r'^Pages:\s+(\d+)',ocr.run(['pdfinfo',str(p)]),re.M)
+    if not match:raise ValueError()
+    pages=int(match.group(1))
+  except (OSError,ValueError,subprocess.SubprocessError):return jsonify(error='Nie można odczytać PDF.'),400
+ response=jsonify(pages=pages)
+ response.headers['Cache-Control']='no-store'
+ return response
+
+@app.get('/preview/<ident>/<int:page>')
+def preview_page(ident,page):
+ import tempfile,subprocess
+ from pathlib import Path
+ raw,mime=preview_source(ident)
+ size=360 if request.args.get('small')=='1' else 2400
+ if page<1:abort(404)
+ try:
+  if mime=='application/pdf':
+   with tempfile.TemporaryDirectory(prefix='ogarkit-preview-') as tmp:
+    p=Path(tmp);(p/'input.pdf').write_bytes(raw)
+    ocr.run(['pdftoppm','-f',str(page),'-l',str(page),'-scale-to',str(size),'-singlefile','-jpeg',str(p/'input.pdf'),str(p/'page')])
+    data=(p/'page.jpg').read_bytes()
+  else:
+   if page!=1:abort(404)
+   with Image.open(io.BytesIO(raw)) as im:
+    im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((size,size));out=io.BytesIO();im.save(out,'JPEG',quality=90);data=out.getvalue()
+ except (OSError,ValueError,subprocess.SubprocessError):abort(404)
+ response=send_file(io.BytesIO(data),mimetype='image/jpeg',max_age=0)
+ response.headers['Cache-Control']='no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response

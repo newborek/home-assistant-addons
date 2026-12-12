@@ -1,3 +1,6 @@
+# 0.7.4.7
+- Wybór osoby z listy dla wszystkich dokumentów, lokalne rozpoznawanie oznaczonych danych osobowych niezależnie od kategorii, monochromatyczne ikony PDF i zdjęć, lokalne miniatury i podgląd stron z powiększeniem.
+
 # 0.7.4.6
 - Wielostronicowe skanowanie do PDF, lokalne pole osoby badanej, filtr osób, kategoria badań lekarskich z domyślną anonimizacją.
 
