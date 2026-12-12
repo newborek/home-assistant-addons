@@ -40,7 +40,7 @@ def notify(c,s,force=False):
     if not force and (now.weekday()!=int(s['weekday']) or now.strftime('%H:%M')<s['hour'] or s['last']==now.date().isoformat()): return
     if upcoming or force:
         msg='\n'.join(f"• {p['name']} – {p['qty']:g} {p['unit']} – {p['freezer']}, {p['loc']} (do {p['due']})" for p in upcoming) or 'Brak produktów wymagających uwagi.'
-        ha('services/notify/'+s['notify'].split('.',1)[1],{'title':'Mrozownik – produkty do zużycia','message':msg,'data':{'clickAction':s['click_path'],'url':s['click_path']}})
+        ha('services/notify/'+s['notify'].split('.',1)[1],{'title':'Mrozownik – produkty do zużycia','message':msg,'data':{'clickAction':urgent_path(s),'url':urgent_path(s)}})
     if not force: c.execute("UPDATE frz_settings SET value=? WHERE key='last'",(now.date().isoformat(),))
 stop_event=threading.Event()
 def worker():
@@ -228,6 +228,11 @@ def door_worker():
         except Exception as e:
             print('Mrozownik kontaktron:',type(e).__name__,flush=True)
         stop_event.wait(2)
+
+def urgent_path(s):
+    panel=s['click_path'].rstrip('/')
+    if panel=='/hassio/dashboard':panel='/8f5be36b_ogarkit'
+    return panel+'#/module/mrozownik/?urgent=1'
 
 def door_path(s,key):
     # HA frontend panel path; ingress subroute is encoded in the fragment.

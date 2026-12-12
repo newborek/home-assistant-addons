@@ -1,3 +1,6 @@
+# 0.7.4.15
+- Mrozownik: powiadomienia o terminach otwierają listę produktów z filtrem Do zużycia.
+
 # 0.7.4.14
 - Mrozownik: równorzędne przyciski Anuluj i Zapisz w formularzu produktu.
 - Nawigacja z formularza bez zmian nie wymaga potwierdzenia; niezapisane zmiany wymagają potwierdzenia odrzucenia.
