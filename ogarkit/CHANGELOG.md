@@ -1,3 +1,6 @@
+# 0.7.4.9
+- Kompaktowe filtry, sortowanie według daty, nazwy lub dodania, zakres dat z ręcznym wpisem i kalendarzem, czyszczenie filtrów.
+
 # 0.7.4.8
 - Automatyczne nazwy dokumentów z trwałym licznikiem, AI może zastąpić wyłącznie nazwę automatyczną lub pustą. Podgląd: niezależny zoom obrazu, stały przycisk zamknięcia, dopasowanie i ukrycie strzałek dla jednej strony.
 
