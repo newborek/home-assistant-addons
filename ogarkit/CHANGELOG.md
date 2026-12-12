@@ -1,3 +1,6 @@
+# 0.7.4.5
+- Trzy tryby prywatności, lokalne heurystyczne maskowanie OCR, obowiązkowy podgląd i ręczne zatwierdzenie tekstu przed AI. Oryginał bez zmian.
+
 # 0.7.4.3
 - Dokumentator: monochromatyczna ikona kłódki SVG dopasowana do motywu.
 
