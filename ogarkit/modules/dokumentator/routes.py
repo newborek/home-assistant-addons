@@ -47,7 +47,12 @@ def index():
   c.row_factory=sqlite3.Row
   docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
   cats=[x[0] for x in c.execute('SELECT name FROM doc_category ORDER BY name')]
- return render_template('dokumentator.html',docs=docs,cats=cats,error=request.args.get('error',''))
+ tags={}
+ for d in docs:
+  for t in d['tags'].split(','):
+   t=t.strip()
+   if t:tags.setdefault(t.casefold(),t)
+ return render_template('dokumentator.html',docs=docs,cats=cats,tags=sorted(tags.values(),key=str.casefold),error=request.args.get('error',''))
 
 @app.post('/save')
 def save():

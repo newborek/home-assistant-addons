@@ -1,3 +1,6 @@
+# 0.7.3.2
+- Dokumentator: rozwijana lista istniejących tagów w formularzu dodawania i edycji; wielokrotny wybór bez duplikatów.
+
 # 0.7.3.1
 - Dokumentator: zwijane karty, automatyczny status OCR co 3 sekundy, dokładniejsze komunikaty błędów.
 
