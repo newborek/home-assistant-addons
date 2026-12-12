@@ -1,3 +1,6 @@
+# 0.7.4.1
+- Przełącznik prywatności bezpośrednio pod wyborem pliku; w edycji przed metadanymi; natychmiastowe ukrywanie AI.
+
 # 0.7.4
 - Dokumentator: AI ze zdjęcia przed zapisem lub z OCR po zapisie; prywatność per dokument, kontrola serwerowa, uzupełnianie pustych pól do zatwierdzenia.
 
