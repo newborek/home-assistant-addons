@@ -1,3 +1,6 @@
+# 0.7.4.2
+- Dokumentator: przycisk AI ze zdjęcia bezpośrednio pod przełącznikiem prywatności, przed metadanymi.
+
 # 0.7.4.1
 - Przełącznik prywatności bezpośrednio pod wyborem pliku; w edycji przed metadanymi; natychmiastowe ukrywanie AI.
 
