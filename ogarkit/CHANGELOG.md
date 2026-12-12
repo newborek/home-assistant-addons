@@ -1,3 +1,6 @@
+# 0.7.4.12
+- Powiadomienia Mrozownika TAK/NIE, tag per zamrażarka, obsługa zdarzeń HA i test akcji. Przekierowanie przez panel Ingress.
+
 # 0.7.4.11
 - Kompaktowy powrót do OgarKit, akcje edycji dokumentów, udostępnianie plików z fallbackiem pobrania, opcjonalne monitorowanie drzwi zamrażarki.
 

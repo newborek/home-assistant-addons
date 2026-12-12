@@ -155,6 +155,9 @@ def action():
                 import re
                 if not re.fullmatch(r'/[a-zA-Z0-9_/-]+',f['click_path']) or '//' in f['click_path']: raise ValueError('Podaj względną ścieżkę panelu HA, np. /8f5be36b_ogarkit')
                 for k in ['notify','weekday','hour','days','click_path']: c.execute('UPDATE frz_settings SET value=? WHERE key=?',(f[k],k))
+            elif a=='door_test':
+                freezer=c.execute('SELECT * FROM frz_freezer WHERE id=?',(f['id'],)).fetchone(); assert freezer
+                s=settings(c);door_reminder(freezer,s,freezer['door_notify'] or s['notify'])
             elif a=='test': notify(c,settings(c),True)
             else: abort(400)
     except (ValueError,AssertionError,KeyError,sqlite3.Error,requests.RequestException) as e:
@@ -162,10 +165,10 @@ def action():
         params={'error':'Nie zapisano: '+(str(e) or 'sprawdź dane')}
         if a=='save': params.update({'edit':f['id']} if f.get('id') else {'add':'1'})
         if a in ('location','rename','remove_location','transfer_location'): params['sub']=2
-        if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings'): params['sub']=1
+        if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings','door_test'): params['sub']=1
         return redirect('./?'+urlencode(params)+('#settings' if a in ('settings','test') or 'sub' in params else '#freezers' if f.get('return_view')=='freezers' else ''))
     if a in ('settings','test'): return redirect('./?success='+('test' if a=='test' else 'settings')+'#settings')
-    if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings'): return redirect('./?sub=1#settings')
+    if a in ('freezer','rename_freezer','remove_freezer','freezer_layout','door_settings','door_test'): return redirect('./?sub=1#settings')
     if a in ('location','rename','remove_location','transfer_location'): return redirect('./?sub=2#settings')
     if a=='consume' and f.get('return_view')=='freezers': return redirect('./#freezers')
     return redirect('./')
@@ -211,13 +214,65 @@ def door_worker():
                 t['state']=state
                 service=f['door_notify'] or s['notify']
                 if not service.startswith('notify.'):continue
-                path=s['click_path'].rstrip('/')+'/module/mrozownik/?freezer='+str(key)
+                path=door_path(s,key)
                 if state=='on' and f['door_alarm'] and not t['alarm'] and t['opened'] is not None and now-t['opened']>=f['door_alarm_seconds']:
                     ha('services/notify/'+service.split('.',1)[1],{'title':'Mrozownik – otwarte drzwi','message':f['name']+': sprawdź drzwi.','data':{'clickAction':path,'url':path}})
                     t['alarm']=True
                 if state=='off' and t['due'] is not None and now>=t['due']:
-                    ha('services/notify/'+service.split('.',1)[1],{'title':'Mrozownik – '+f['name'],'message':'Czy coś wyjąłeś lub dodałeś? Dotknij, aby zaktualizować zawartość.','data':{'clickAction':path,'url':path}})
+                    door_reminder(f,s,service)
                     t['due']=None
         except Exception as e:
             print('Mrozownik kontaktron:',type(e).__name__,flush=True)
         stop_event.wait(2)
+
+def door_path(s,key):
+    # HA frontend panel path; ingress subroute is encoded in the fragment.
+    panel=s['click_path'].rstrip('/')
+    if panel=='/hassio/dashboard':panel='/8f5be36b_ogarkit'
+    return panel+'#/module/mrozownik/?freezer='+str(key)
+
+def door_reminder(f,s,service):
+    import re
+    if not re.fullmatch(r'notify\.[a-z0-9_]+',service):raise ValueError('Nieprawidłowa usługa powiadomień')
+    key=str(f['id']);path=door_path(s,key)
+    ha('services/notify/'+service.split('.',1)[1],{'title':'Mrozownik – '+f['name'],'message':'Czy zmieniłeś zawartość zamrażarki?','data':{'tag':'ogarkit_freezer_'+key,'clickAction':path,'url':path,'actions':[{'action':'URI','title':'TAK','uri':path},{'action':'OGARKIT_FREEZER_NO_'+key,'title':'NIE'}]}})
+
+def door_action_worker():
+    import websocket
+    import re
+    while not stop_event.is_set():
+        ws=None
+        try:
+            ws=websocket.create_connection('ws://supervisor/core/websocket',header=['Authorization: Bearer '+os.environ['SUPERVISOR_TOKEN']],timeout=15)
+            first=json.loads(ws.recv())
+            if first.get('type')=='auth_required':
+                ws.send(json.dumps({'type':'auth','access_token':os.environ['SUPERVISOR_TOKEN']}))
+                first=json.loads(ws.recv())
+            if first.get('type')!='auth_ok':raise RuntimeError('HA websocket auth')
+            ws.send(json.dumps({'id':1,'type':'subscribe_events','event_type':'mobile_app_notification_action'}))
+            result=json.loads(ws.recv())
+            if not result.get('success'):raise RuntimeError('HA websocket subscribe')
+            while not stop_event.is_set():
+                try: event=json.loads(ws.recv())
+                except websocket.WebSocketTimeoutException:
+                    ws.ping();continue
+                if event.get('type')!='event':continue
+                data=event.get('event',{}).get('data',{})
+                match=re.fullmatch(r'OGARKIT_FREEZER_NO_(\d+)',str(data.get('action','')))
+                if not match:continue
+                key=int(match[1])
+                with db() as c:
+                    enabled=c.execute("SELECT enabled FROM modules WHERE slug='mrozownik'").fetchone()
+                    f=c.execute('SELECT * FROM frz_freezer WHERE id=?',(key,)).fetchone()
+                    s=settings(c)
+                if not enabled or not enabled[0] or not f:continue
+                service=f['door_notify'] or s['notify']
+                if re.fullmatch(r'notify\.[a-z0-9_]+',service):
+                    ha('services/notify/'+service.split('.',1)[1],{'message':'clear_notification','data':{'tag':'ogarkit_freezer_'+str(key)}})
+        except Exception as e:
+            print('Mrozownik akcje powiadomień:',type(e).__name__,flush=True)
+        finally:
+            if ws:
+                try:ws.close()
+                except Exception:pass
+        stop_event.wait(5)
