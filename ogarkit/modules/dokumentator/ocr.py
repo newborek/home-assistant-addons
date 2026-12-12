@@ -74,6 +74,12 @@ def worker():
     else:message='Nie udało się odczytać dokumentu ('+type(e).__name__+').'
    with connection() as c:
     c.execute("UPDATE doc_ocr SET status=?,text=?,normalized=?,message=? WHERE id=? AND status='processing'",(status,value,normalize(value),message,ident))
+    if status=='done':
+     match=re.search(r'(?im)^\s*(?:pacjent(?:ka)?|imię i nazwisko(?: pacjenta)?)\s*:\s*([^\n]{3,100})',value)
+     if match:
+      candidate=match.group(1).strip()
+      if re.fullmatch(r"[^\W\d_]+(?:[- ][^\W\d_]+){1,3}",candidate):
+       c.execute("UPDATE doc_document SET person=? WHERE id=? AND person='' AND category='Badania lekarskie'",(candidate,ident))
   except Exception:
    log.exception('Document OCR worker')
    time.sleep(5)

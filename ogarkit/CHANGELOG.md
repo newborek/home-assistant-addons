@@ -1,3 +1,6 @@
+# 0.7.4.6
+- Wielostronicowe skanowanie do PDF, lokalne pole osoby badanej, filtr osób, kategoria badań lekarskich z domyślną anonimizacją.
+
 # 0.7.4.5
 - Trzy tryby prywatności, lokalne heurystyczne maskowanie OCR, obowiązkowy podgląd i ręczne zatwierdzenie tekstu przed AI. Oryginał bez zmian.
 
