@@ -34,6 +34,8 @@ def init():
    numbers=[int(m.group(1)) for (title,) in c.execute('SELECT title FROM doc_document') if (m:=re.fullmatch(r'Dokument ([0-9]{1,15})',title))]
    c.execute('INSERT INTO doc_sequence VALUES (1,?)',(max(numbers,default=0),))
   c.execute('INSERT OR IGNORE INTO schema_version VALUES (8)')
+  c.execute('CREATE TABLE IF NOT EXISTS doc_original(id TEXT PRIMARY KEY REFERENCES doc_document(id) ON DELETE CASCADE,content BLOB NOT NULL)')
+  c.execute('INSERT OR IGNORE INTO schema_version VALUES (9)')
  ocr.init()
 
 @app.before_request
@@ -47,7 +49,7 @@ def metadata(f):
  if day:date.fromisoformat(day)
  return title,category,tags,note,day
 
-def upload(f):
+def upload(f,rotation=0):
  if not f or not f.filename:raise ValueError('Wybierz dokument.')
  raw=f.stream.read(18*1024*1024+1)
  if len(raw)>18*1024*1024 or not raw:raise ValueError('Plik pusty lub większy niż 18 MB.')
@@ -56,7 +58,7 @@ def upload(f):
   if im.width*im.height>40000000:raise ValueError('Zdjęcie jest za duże.')
   im.verify()
  with Image.open(io.BytesIO(raw)) as im:
-  im=ImageOps.exif_transpose(im).convert('RGB');out=io.BytesIO();im.save(out,'JPEG',quality=95)
+  im=ImageOps.exif_transpose(im).convert('RGB');im=im.rotate(-rotation,expand=True) if rotation else im;out=io.BytesIO();im.save(out,'JPEG',quality=95)
   raw=out.getvalue()
  if len(raw)>18*1024*1024:raise ValueError('Zdjęcie jest za duże.')
  return raw,'image/jpeg','jpg'
@@ -65,7 +67,7 @@ def upload(f):
 def index():
  with connection() as c:
   c.row_factory=sqlite3.Row
-  docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,d.private,d.masked,d.person,d.auto_title,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
+  docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,d.private,d.masked,d.person,d.auto_title,EXISTS(SELECT 1 FROM doc_original orig WHERE orig.id=d.id) has_original,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
   cats=[x[0] for x in c.execute('SELECT name FROM doc_category ORDER BY name')]
  tags={}
  for d in docs:
@@ -101,7 +103,9 @@ def save():
    if ident:
     if not c.execute('UPDATE doc_document SET title=?,category=?,tags=?,note=?,doc_date=?,private=?,masked=?,person=?,auto_title=? WHERE id=?',(*values,private,masked,person,auto,ident)).rowcount:abort(404)
    else:
-    raw,mime,ext=upload(request.files.get('file'))
+    rotation=int(f.get('rotation','0'))
+    if rotation not in (0,90,180,270):raise ValueError('Nieprawidłowy obrót.')
+    raw,mime,ext=upload(request.files.get('file'),rotation)
     ident=uuid.uuid4().hex
     c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content,private,masked,person,auto_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,*values,values[0]+'.'+ext,mime,raw,private,masked,person,auto))
     c.execute('INSERT INTO doc_ocr(id) VALUES (?)',(ident,))
@@ -198,7 +202,9 @@ def document_ai():
    else:
     parts.append({'text':row[2][:60000]});kind='ocr'
   else:
-   raw,mime,ext=upload(request.files.get('file'))
+   rotation=int(f.get('rotation','0'))
+   if rotation not in (0,90,180,270):raise ValueError('Nieprawidłowy obrót.')
+   raw,mime,ext=upload(request.files.get('file'),rotation)
    if mime!='image/jpeg':return jsonify(error='PDF zapisz i użyj AI po OCR.'),400
    with Image.open(io.BytesIO(raw)) as im:
     im.thumbnail((2400,2400));buf=io.BytesIO();im.save(buf,'JPEG',quality=90)
@@ -296,4 +302,47 @@ def preview_page(ident,page):
  response=send_file(io.BytesIO(data),mimetype='image/jpeg',max_age=0)
  response.headers['Cache-Control']='no-store'
  response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
+@app.post('/rotate/<ident>/<int:page>')
+def rotate_document(ident,page):
+ from pypdf import PdfReader,PdfWriter
+ try:
+  angle=int(request.form.get('angle','0'))
+  if angle not in (-90,90) or page<1:raise ValueError()
+  with connection() as c:
+   c.execute('BEGIN IMMEDIATE')
+   row=c.execute('SELECT d.content,d.mime,o.status FROM doc_document d JOIN doc_ocr o ON o.id=d.id WHERE d.id=?',(ident,)).fetchone()
+   if not row:abort(404)
+   raw,mime,status=row
+   if status=='processing':return jsonify(error='Poczekaj na zakończenie OCR.'),409
+   out=io.BytesIO()
+   if mime=='application/pdf':
+    reader=PdfReader(io.BytesIO(raw))
+    if reader.is_encrypted or page>len(reader.pages):raise ValueError()
+    writer=PdfWriter(clone_from=reader)
+    writer.pages[page-1].rotate(angle)
+    writer.write(out)
+   else:
+    if page!=1:raise ValueError()
+    with Image.open(io.BytesIO(raw)) as im:
+     im=ImageOps.exif_transpose(im).convert('RGB').rotate(-angle,expand=True)
+     im.save(out,'JPEG',quality=95)
+   data=out.getvalue()
+   if len(data)>18*1024*1024:return jsonify(error='Plik przekracza 18 MB.'),400
+   c.execute('INSERT OR IGNORE INTO doc_original VALUES (?,?)',(ident,raw))
+   c.execute('UPDATE doc_document SET content=? WHERE id=?',(data,ident))
+   c.execute("UPDATE doc_ocr SET status='pending',text='',normalized='',message='' WHERE id=?",(ident,))
+  return jsonify(ok=True)
+ except (ValueError,OSError,TypeError):return jsonify(error='Nie można obrócić dokumentu.'),400
+ except Exception:
+  return jsonify(error='Nie udało się zapisać obrotu.'),400
+
+@app.get('/original/<ident>')
+def original_document(ident):
+ with connection() as c:
+  row=c.execute('SELECT o.content,d.mime,d.filename FROM doc_original o JOIN doc_document d ON d.id=o.id WHERE o.id=?',(ident,)).fetchone()
+ if not row:abort(404)
+ response=send_file(io.BytesIO(row[0]),mimetype=row[1],download_name='oryginal-'+row[2],as_attachment=True,max_age=0)
+ response.headers['Cache-Control']='no-store'
  return response

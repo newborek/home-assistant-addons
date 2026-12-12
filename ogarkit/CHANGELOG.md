@@ -1,3 +1,6 @@
+# 0.7.4.10
+- Obrót zdjęcia przed zapisem, obrót zapisanych zdjęć i stron PDF, zachowanie poprzedniego pliku przy pierwszym obrocie i ponowne OCR. Jawna orientacja EXIF przy skanowaniu.
+
 # 0.7.4.9
 - Kompaktowe filtry, sortowanie według daty, nazwy lub dodania, zakres dat z ręcznym wpisem i kalendarzem, czyszczenie filtrów.
 
