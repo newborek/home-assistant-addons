@@ -1,3 +1,6 @@
+# 0.7.4
+- Dokumentator: AI ze zdjęcia przed zapisem lub z OCR po zapisie; prywatność per dokument, kontrola serwerowa, uzupełnianie pustych pól do zatwierdzenia.
+
 # 0.7.3.2
 - Dokumentator: rozwijana lista istniejących tagów w formularzu dodawania i edycji; wielokrotny wybór bez duplikatów.
 
