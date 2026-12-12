@@ -1,3 +1,7 @@
+# 0.7.4.13
+- Mrozownik: lokalna nawigacja zakładek bez przeładowania strony, również po zapisie ustawień.
+- Lista kontaktronów pobierana asynchronicznie po otwarciu konfiguracji drzwi.
+
 # 0.7.4.12
 - Powiadomienia Mrozownika TAK/NIE, tag per zamrażarka, obsługa zdarzeń HA i test akcji. Przekierowanie przez panel Ingress.
 

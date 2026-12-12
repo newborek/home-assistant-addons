@@ -1,5 +1,5 @@
 name: OgarKit
-version: '0.7.4.12'
+version: '0.7.4.13'
 slug: ogarkit
 description: Modułowy zestaw narzędzi domowych
 arch: [amd64, aarch64]

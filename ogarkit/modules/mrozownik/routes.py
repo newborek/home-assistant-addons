@@ -77,12 +77,8 @@ def too_large(e):
     return redirect('./?error=Zdjecie+przekracza+limit+20+MB')
 @app.get('/')
 def index():
-    contacts=[]
-    try:
-        contacts=[x for x in ha_states() if x['entity_id'].startswith('binary_sensor.') and x.get('attributes',{}).get('device_class') in ('door','opening','window','garage_door')]
-    except Exception: pass
     with db() as c:
-        return render_template_string(HTML,contacts=contacts,products=rows(c),locations=c.execute('SELECT l.id,l.name,l.freezer AS freezer_id,f.name AS freezer FROM frz_location l JOIN frz_freezer f ON l.freezer=f.id ORDER BY f.id,l.id').fetchall(),freezers=c.execute('SELECT * FROM frz_freezer').fetchall(),cats=c.execute('SELECT * FROM frz_category ORDER BY name').fetchall(),s=settings(c),today=today().isoformat(),date=date,now=today(),edit=request.args.get('edit',type=int),adding=request.args.get('add')=='1',error=request.args.get('error',''),icons=ICONS,icon_names=ICON_NAMES)
+        return render_template_string(HTML,contacts=[],products=rows(c),locations=c.execute('SELECT l.id,l.name,l.freezer AS freezer_id,f.name AS freezer FROM frz_location l JOIN frz_freezer f ON l.freezer=f.id ORDER BY f.id,l.id').fetchall(),freezers=c.execute('SELECT * FROM frz_freezer').fetchall(),cats=c.execute('SELECT * FROM frz_category ORDER BY name').fetchall(),s=settings(c),today=today().isoformat(),date=date,now=today(),edit=request.args.get('edit',type=int),adding=request.args.get('add')=='1',error=request.args.get('error',''),icons=ICONS,icon_names=ICON_NAMES)
 @app.post('/action')
 def action():
     f=request.form; a=f.get('action')
@@ -180,6 +176,14 @@ def check_enabled():
     with db() as c:
         row=c.execute("SELECT enabled FROM modules WHERE slug='mrozownik'").fetchone()
     if not row or not row[0]:abort(404)
+
+@app.get('/contacts')
+def contacts():
+    from flask import jsonify
+    try:
+        return jsonify([{'id':x['entity_id'],'name':x.get('attributes',{}).get('friendly_name') or x['entity_id']} for x in ha_states() if x['entity_id'].startswith('binary_sensor.') and x.get('attributes',{}).get('device_class') in ('door','opening','window','garage_door')])
+    except Exception:
+        return jsonify(error='Nie udało się pobrać kontaktronów.'),503
 
 def ha_states():
     r=requests.get('http://supervisor/core/api/states',headers={'Authorization':'Bearer '+os.environ['SUPERVISOR_TOKEN']},timeout=10)
