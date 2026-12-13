@@ -1,3 +1,6 @@
+# 0.7.4.16
+- Dokumentator: lokalna diagnostyka Web Share API, bezpiecznego kontekstu i polityki ramki w oknie udostępniania.
+
 # 0.7.4.15
 - Mrozownik: powiadomienia o terminach otwierają listę produktów z filtrem Do zużycia.
 
