@@ -3,6 +3,72 @@ const lastKey='ogarkit.rzeczownik.lastAddLocation',searchKey='ogarkit.rzeczownik
 const get=(storage,key)=>{try{return window[storage].getItem(key)}catch(e){return null}};
 const put=(storage,key,value)=>{try{window[storage].setItem(key,value)}catch(e){}};
 const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
+// Use a normal in-flow list instead of the browser's native datalist popup.
+for(const picker of document.querySelectorAll('[data-rz-tags]')){
+ const form=picker.closest('form'),field=form.elements.namedItem('tags'),
+  search=picker.querySelector('[data-rz-tag-search]'),toggle=picker.querySelector('[data-rz-tag-toggle]'),
+  panel=picker.querySelector('[data-rz-tag-options]'),list=picker.querySelector('[data-rz-tag-list]'),
+  empty=picker.querySelector('[data-rz-tag-empty]'),add=picker.querySelector('[data-rz-tag-add]'),
+  status=picker.querySelector('[data-rz-tag-status]');
+ const key=value=>value.trim().toLocaleLowerCase('pl');
+ const selected=()=>field.value.split(/[,;]/).map(t=>t.trim()).filter(Boolean);
+ function update(){
+  const query=normalizeSearch(search.value).trim(),current=new Set(selected().map(key));let count=0;
+  for(const button of list.querySelectorAll('[data-rz-tag-value]')){
+   const tag=button.dataset.rzTagValue;button.hidden=!normalizeSearch(tag).includes(query);
+   if(!button.hidden)count++;
+   button.setAttribute('aria-pressed',String(current.has(key(tag))));
+  }
+  empty.hidden=count!==0;
+ }
+ function setOpen(open){
+  panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+  toggle.setAttribute('aria-label',open?'Ukryj listę tagów':'Pokaż listę tagów');
+  if(open)update();
+ }
+ function selectTag(tag,remove=false){
+  const values=selected(),index=values.findIndex(t=>key(t)===key(tag));
+  if(index<0)values.push(tag);else if(remove)values.splice(index,1);
+  field.value=values.join(', ');field.dispatchEvent(new Event('input',{bubbles:true}));
+  status.textContent=index>=0&&remove?'Usunięto tag: '+tag:'Wybrano tag: '+tag;
+  update();
+ }
+ function option(tag){
+  const button=make('button',undefined,'rz-tag-option');
+  button.type='button';button.dataset.rzTagValue=tag;button.setAttribute('aria-pressed','false');
+  const label=make('span',tag),mark=make('span','✓','rz-tag-selected');mark.setAttribute('aria-hidden','true');
+  button.append(label,mark);return button;
+ }
+ function chooseExisting(tag){
+  selectTag(tag,true);
+  search.value='';update();
+ }
+ async function addTag(){
+  const tag=search.value.trim();if(!tag){setOpen(true);search.focus();return}
+  if(/[,;]/.test(tag)){status.textContent='Wpisz pojedynczy tag lub użyj pola Tagi.';return}
+  const existing=[...list.querySelectorAll('[data-rz-tag-value]')].find(b=>key(b.dataset.rzTagValue)===key(tag));
+  if(existing){selectTag(existing.dataset.rzTagValue);search.value='';update();return}
+  add.disabled=true;status.textContent='Zapisywanie tagu…';
+  try{
+   const result=await postInline({kind:'tag',name:tag});
+   const name=result.name;
+   if(![...list.querySelectorAll('[data-rz-tag-value]')].some(b=>key(b.dataset.rzTagValue)===key(name)))list.append(option(name));
+   selectTag(name);if(search.value.trim()===tag)search.value='';update();
+  }catch(e){status.textContent='Nie udało się dodać tagu. Spróbuj ponownie.'}
+  finally{add.disabled=false}
+ }
+ toggle.addEventListener('click',()=>setOpen(panel.hidden));
+ search.addEventListener('focus',()=>setOpen(true));
+ search.addEventListener('input',()=>{setOpen(true);update()});
+ field.addEventListener('input',update);
+ list.addEventListener('click',e=>{const b=e.target.closest('[data-rz-tag-value]');if(b)chooseExisting(b.dataset.rzTagValue)});
+ add.addEventListener('click',addTag);
+ search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!add.disabled)addTag()}});
+ picker.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();setOpen(false);toggle.focus()}});
+ document.addEventListener('click',e=>{if(!picker.contains(e.target))setOpen(false)});
+ form.addEventListener('og-stage',()=>setOpen(false));
+ update();
+}
 const previousUnit=new WeakMap();
 function clearDuplicate(form,restore=true){
  const fields=form.elements,selected=fields.duplicate_item;if(!selected)return;

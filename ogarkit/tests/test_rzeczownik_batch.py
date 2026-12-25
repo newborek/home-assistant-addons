@@ -424,6 +424,24 @@ class InventoryBatchTests(unittest.TestCase):
         self.assertIn(b'name="rz-location-view"',self.client.get(BASE+'?tab=appearance').data)
         self.assertIn(b'name="rz-preferred-add"',self.client.get(BASE+'?tab=add-settings').data)
 
+    def test_custom_tag_picker_create_and_edit(self):
+        with routes.db() as c:
+            c.execute("INSERT OR IGNORE INTO tag VALUES ('Złączki')")
+        for uri in ('?tab=add&kind=item', '?item='+str(self.i)):
+            page=self.client.get(BASE+uri)
+            self.assertEqual(page.status_code,200)
+            self.assertIn(b'data-rz-tag-toggle',page.data)
+            self.assertIn('data-rz-tag-value="Złączki"'.encode(),page.data)
+            self.assertIn(b'data-rz-tag-list',page.data)
+            self.assertNotIn(b'list="taglist"',page.data)
+            self.assertNotIn(b'<datalist id="taglist"',page.data)
+        created=self.client.post(BASE+'?tab=add&kind=item',data={
+            'action':'new','name':'Test tagow','qty':1,'dest':self.a,'tags':'Złączki, nowy tag'})
+        self.assertEqual(created.status_code,302)
+        with routes.db() as c:
+            self.assertEqual(c.execute("SELECT tags FROM item WHERE name='Test tagow'").fetchone()[0],'Złączki, nowy tag')
+            self.assertIsNotNone(c.execute("SELECT name FROM tag WHERE name='nowy tag'").fetchone())
+
     def test_pages_and_disabled_module(self):
         for url in ('','bulk','batch','?tab=locations&loc='+str(self.a)):
             self.assertEqual(self.client.get(BASE+url).status_code,200,url)

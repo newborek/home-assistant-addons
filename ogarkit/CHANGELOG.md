@@ -1,3 +1,7 @@
+# 0.7.11
+
+- Rzeczownik: zastąpiono systemową listę podpowiedzi tagów własną, przewijaną listą z nieprzezroczystym tłem, wyszukiwaniem oraz wyborem i odznaczaniem tagów. Działa w jasnym i ciemnym motywie podczas tworzenia i edycji przedmiotów.
+
 # 0.7.10
 
 - Rzeczownik: automatyczne uruchamianie aparatu przy skanowaniu QR oraz dodawaniu ze zdjęcia AI, z ręcznym uruchomieniem lub wyborem zdjęcia w razie braku dostępu.
