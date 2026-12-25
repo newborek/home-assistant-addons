@@ -1,3 +1,8 @@
+# 0.7.5
+- Rzeczownik: zbiorcze przenoszenie pełnych lub częściowych stanów (transakcja SQLite), zbiorcza zmiana kategorii, tagów i udostępnienia Serwisownikowi; przenoszenie całych lokalizacji ze stałym QR.
+- Rzeczownik: zbiorcze rozpoznawanie zdjęć AI, grupy przedmiotów i korekta ramek, lokalne wycinanie reprezentatywnego zdjęcia, rozdzielanie/łączenie grup, lokalne sugestie duplikatów, zapis sesji roboczej i wspólne zatwierdzenie partii.
+- Zdjęcie zbiorcze pozostaje lokalnie w danych sesji (JPEG z poprawioną orientacją). Brak migracji istniejących danych.
+
 # 0.7.4.16
 - Dokumentator: lokalna diagnostyka Web Share API, bezpiecznego kontekstu i polityki ramki w oknie udostępniania.
 

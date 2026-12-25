@@ -245,3 +245,6 @@ def check_enabled():
  with db() as c:
   row=c.execute("SELECT enabled FROM modules WHERE slug='rzeczownik'").fetchone()
  if not row or not row[0]:abort(404)
+
+# Register additional routes on the existing blueprint after helpers are defined.
+from . import batch

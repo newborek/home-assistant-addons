@@ -1,0 +1,46 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dodawanie zbiorcze – Rzeczownik</title><link rel="stylesheet" href="../../static/rz_batch.css"></head><body>
+<a class="back" href="./{% if source %}?tab=locations&loc={{source}}{% endif %}">← Rzeczownik</a>
+<h1>Dodawanie zbiorcze AI</h1>
+{% if not selected %}
+<section class="panel">
+<h2>Nowe zdjęcie</h2>
+{% if ai_enabled %}
+<form id="analyze-form"><label>Wspólna lokalizacja<select name="loc" required><option value="">Wybierz…</option>{% for l in locs %}<option value="{{l.id}}" {% if source==l.id %}selected{% endif %}>{{l.path}}</option>{% endfor %}</select></label>
+<label>Zdjęcie przedmiotów<input type="file" name="photo" accept="image/*" required></label>
+<p><small>Rozłóż widoczne przedmioty osobno. Jeśli dokładny wymiar jest istotny, umieść obok linijkę. Zdjęcie i listy kategorii/tagów zostaną wysłane do Google Gemini po kliknięciu.</small></p><button class="wide" id="analyze">Rozpoznaj przedmioty</button></form>
+<p id="status" class="status" role="status"></p>
+{% else %}<p>Włącz AI w ustawieniach OgarKit, aby rozpoznać nowe zdjęcie. Możesz nadal otworzyć wcześniejsze sesje.</p>{% endif %}
+</section>
+{% for s in sessions %}<article><a href="?session={{s.id}}"><b>{{'Zapisana partia' if s.committed else 'Sesja robocza'}}</b> · {{s.created}} UTC</a></article>{% endfor %}
+{% else %}
+<p><a href="./batch">← Wszystkie sesje</a></p>
+{% if selected.committed %}<div class="panel"><h2 class="ok">Partia zapisana</h2><p>Przedmioty są już w magazynie. Ponowne otwarcie sesji ich nie doda.</p><a class="btn" href="batch/image/{{selected.id}}">Zdjęcie zbiorcze</a> <a class="btn outline" href="./">Przedmioty</a></div>
+{% else %}
+<div class="panel"><div class="row"><b id="progress-label" class="grow"></b><button id="save" class="outline">Zapisz roboczo</button><button id="discard" class="outline danger">Odrzuć sesję</button></div><div class="progress"><div id="progress"></div></div>
+<p class="muted" id="help">Sprawdź liczby, wymiary, grupy i ramki. Przedmioty nie są jeszcze dodane do magazynu.</p>
+<div id="batch-list"></div><button id="add" class="outline wide">＋ Dodaj pominięty przedmiot</button></div>
+<div id="editor" class="panel" hidden>
+<div class="row"><button type="button" id="prev" class="outline">←</button><h2 class="grow" id="heading"></h2><button type="button" id="next" class="outline">→</button></div>
+<div class="photo-wrap" id="photo-wrap"><img src="batch/image/{{selected.id}}" id="source-photo" alt="Zdjęcie zbiorcze"><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Ramki przedmiotów"></svg></div>
+<p id="box-warning" class="error" hidden></p><small>Dotknij ramki aby wybrać zdjęcie. Przeciągnij po obrazie, aby narysować nową ramkę dla wybranego elementu. Możesz też poprawić współrzędne poniżej.</small>
+<div class="row"><button id="box-prev" class="outline">← Ramka</button><span id="box-count" class="grow"></span><button id="box-next" class="outline">Ramka →</button></div>
+<details><summary>Dokładna korekta ramki</summary><div class="grid coords">{% for k,n in [('y1','Góra'),('x1','Lewo'),('y2','Dół'),('x2','Prawo')] %}<label>{{n}} (0–1000)<input type="number" id="{{k}}" min="0" max="1000" step="1"></label>{% endfor %}</div><button id="set-box" class="outline">Ustaw ramkę</button></details>
+<p><b>Podgląd zdjęcia przedmiotu</b></p><canvas id="cropPreview"></canvas>
+<div class="row"><button id="split" class="outline">Oddziel tę sztukę</button><button id="add-box" class="outline">＋ Ramka</button><button id="remove-box" class="outline danger">Usuń ramkę</button></div>
+<div class="row"><select id="merge" class="grow" aria-label="Grupa do połączenia"><option value="">Wybierz grupę…</option></select><button id="merge-button" class="outline">Połącz</button></div>
+<label>Zapis do magazynu<select id="existing"><option value="">Utwórz nowy przedmiot</option>{% for i in items %}<option value="{{i.id}}">{{i.name}} · {{i.category}} ({{i.unit}})</option>{% endfor %}</select></label>
+<button id="suggest" class="outline wide">Sprawdź podobne przedmioty lokalnie</button><div id="suggestions"></div>
+<div id="new-fields">
+<label>Nazwa<input id="name" maxlength="200"></label><label>Kategoria<input id="category" list="cats" maxlength="120"><datalist id="cats">{% for c in cats %}<option value="{{c}}">{% endfor %}</datalist></label>
+<label>Tagi<input id="tags" maxlength="1000" placeholder="Oddziel przecinkami"></label>
+<label>Notatka<textarea id="note" maxlength="3000" rows="3"></textarea></label>
+<label class="row"><input type="checkbox" id="shared"> Udostępnij Serwisownikowi</label>
+<label>Jednostka<input id="unit" maxlength="30"></label></div>
+<label>Ilość<input type="number" id="qty" min="0.000001" step="any"></label>
+<label>Lokalizacja<select id="loc"><option value="">Wybierz…</option>{% for l in locs %}<option value="{{l.id}}">{{l.path}}</option>{% endfor %}</select></label>
+<div class="row"><button id="skip" class="outline grow">Pomiń</button><button id="approve" class="grow">Zatwierdź pozycję</button></div></div>
+<p id="status" class="status" role="status"></p>
+<div class="sticky"><button id="commit" class="wide" disabled>Zapisz zatwierdzone do magazynu</button></div>
+<script id="data" type="application/json">{{ {'session':selected,'locs':locs,'items':items}|tojson }}</script>
+{% endif %}{% endif %}
+<script src="../../static/rz_batch.js"></script></body></html>

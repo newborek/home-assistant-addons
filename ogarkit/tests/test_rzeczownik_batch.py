@@ -1,0 +1,172 @@
+"""Integration tests with temp SQLite DB and a fake Gemini response (no network)."""
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from flask import Flask
+from PIL import Image
+
+temp = tempfile.TemporaryDirectory()
+os.environ['OGARKIT_DB'] = str(Path(temp.name) / 'ogarkit.db')
+from core import database, ai
+database.init()
+from modules.rzeczownik import routes, batch
+ai.init()
+
+app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'),
+            static_folder=str(Path(__file__).resolve().parents[1] / 'static'))
+app.register_blueprint(routes.app, url_prefix='/module/rzeczownik')
+app.config['TESTING'] = True
+BASE = '/module/rzeczownik/'
+
+
+class InventoryBatchTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+        with routes.db() as c:
+            c.execute('DELETE FROM loan')
+            c.execute('DELETE FROM stock')
+            c.execute('DELETE FROM item')
+            c.execute('DELETE FROM rz_batch')
+            self.a = c.execute("INSERT INTO loc(name,icon) VALUES ('Source','box')").lastrowid
+            self.b = c.execute("INSERT INTO loc(name,icon) VALUES ('Target','box')").lastrowid
+            self.loan = c.execute("INSERT INTO loc(name,icon) VALUES ('Loan','loan')").lastrowid
+            self.i = c.execute("INSERT INTO item(name,category,unit,tags) VALUES ('Mufa','Hydraulika','szt.','ppr')").lastrowid
+            self.j = c.execute("INSERT INTO item(name,category,unit) VALUES ('Kolanko','Hydraulika','szt.')").lastrowid
+            c.executemany('INSERT INTO stock VALUES (?,?,?)', [(self.i,self.a,12),(self.j,self.a,5),(self.i,self.b,2)])
+
+    def post(self, url, data):
+        return self.client.post(BASE+url, json=data)
+
+    def stock(self, i, loc):
+        with routes.db() as c:
+            r = c.execute('SELECT qty FROM stock WHERE item=? AND loc=?',(i,loc)).fetchone()
+            return r[0] if r else 0
+
+    def request_move(self, rows, dest=None):
+        return self.post('bulk',dict(action='move',dest=dest or self.b,rows=rows))
+
+    def test_move_partial_full_and_loan(self):
+        rows=[dict(item=self.i,src=self.a,qty=3),dict(item=self.j,src=self.a,qty=5)]
+        r=self.request_move(rows)
+        self.assertEqual(r.status_code,200)
+        self.assertEqual((self.stock(self.i,self.a),self.stock(self.i,self.b),self.stock(self.j,self.a),self.stock(self.j,self.b)),(9,5,0,5))
+        self.assertEqual(self.request_move([dict(item=self.i,src=self.b,qty=3)],self.loan).status_code,200)
+        with routes.db() as c:
+            self.assertEqual(c.execute('SELECT qty FROM loan WHERE item=? AND loc=?',(self.i,self.loan)).fetchone()[0],3)
+        self.assertEqual(self.request_move([dict(item=self.i,src=self.loan,qty=3)],self.a).status_code,200)
+        with routes.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM loan WHERE item=?',(self.i,)).fetchone()[0],0)
+
+    def test_move_rolls_back(self):
+        for rows in [
+            [dict(item=self.i,src=self.a,qty=3),dict(item=self.j,src=self.a,qty=99)],
+            [dict(item=self.i,src=self.a,qty=3),dict(item=self.i,src=self.a,qty=3)],
+            [dict(item=self.i,src=self.a,qty=3),dict(item=self.i,src=self.b,qty=1)],
+        ]:
+            self.assertEqual(self.request_move(rows).status_code,400)
+            self.assertEqual(self.stock(self.i,self.a),12)
+            self.assertEqual(self.stock(self.i,self.b),2)
+
+    def test_whole_location_keeps_qr_and_stock(self):
+        with routes.db() as c:
+            child=c.execute("INSERT INTO loc(name,parent,icon) VALUES ('Pudełko',?,'box')",(self.a,)).lastrowid
+            c.execute("INSERT INTO qr(code,loc) VALUES (?,?)",('test-'+str(child),child))
+            c.execute('INSERT INTO stock VALUES (?,?,?)',(self.i,child,2))
+        self.assertEqual(self.post('bulk/location', dict(loc=self.a,parent=child)).status_code,400)
+        self.assertEqual(self.post('bulk/location', dict(loc=child,parent=self.loan)).status_code,400)
+        r=self.post('bulk/location',dict(loc=child,parent=self.b))
+        self.assertEqual(r.status_code,200,r.json)
+        self.assertEqual(self.stock(self.i,child),2)
+        with routes.db() as c:
+            self.assertEqual(c.execute('SELECT loc FROM qr WHERE code=?',('test-'+str(child),)).fetchone()[0],child)
+            self.assertEqual(c.execute('SELECT parent FROM loc WHERE id=?',(child,)).fetchone()[0],self.b)
+
+    def test_metadata(self):
+        rows=[dict(item=self.i),dict(item=self.j),dict(item=self.i)]
+        for action,value in [('category','Nowa'),('tag_add','nowy'),('tag_remove','PPR'),('share','')]:
+            self.assertEqual(self.post('bulk',dict(action=action,rows=rows,value=value)).json['count'],2)
+        with routes.db() as c:
+            self.assertEqual(tuple(c.execute('SELECT category,tags,service_shared FROM item WHERE id=?',(self.i,)).fetchone()),('Nowa','nowy',1))
+
+    def analyze(self, invalid=False):
+        img=Image.new('RGB',(800,400),'red')
+        img.paste('blue',(400,0,800,400))
+        buf=io.BytesIO();img.save(buf,format='PNG');buf.seek(0)
+        groups=[dict(name='Trójnik',unit='szt.',category='Hydraulika',note='',tags=['ppr'],
+                     boxes=[[0,0,1000,490],[0,510,1000,1000]] if not invalid else [[-1,5,6,7]])]
+        with patch.object(batch,'generate',return_value=({'groups':groups},100)) as fake:
+            response=self.client.post(BASE+'batch/analyze',data={'photo':(buf,'parts.png'),'loc':str(self.a)})
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertEqual(fake.call_count,1)
+        return response.json
+
+    def test_analyze_resume_crop_and_idempotent_commit(self):
+        sid=self.analyze()['session']
+        self.assertEqual(self.client.get(BASE+'batch?session='+sid).status_code,200)
+        with self.client.get(BASE+'batch/image/'+sid) as response:
+            self.assertEqual(response.status_code,200)
+        with routes.db() as c:
+            draft=json.loads(c.execute('SELECT draft FROM rz_batch WHERE id=?',(sid,)).fetchone()[0])
+        self.assertEqual(draft[0]['qty'],'2')
+        draft[0].update(state='ok',qty='2')
+        draft.append(dict(draft[0],existing=self.i,qty='4'))
+        saved=self.post('batch/save/'+sid,dict(draft=draft,revision=0))
+        self.assertEqual(saved.status_code,200,saved.json)
+        self.assertEqual(self.post('batch/save/'+sid,dict(draft=draft,revision=0)).status_code,409)
+        r=self.post('batch/commit/'+sid,dict(revision=1))
+        self.assertEqual(r.status_code,200,r.json)
+        self.assertEqual(r.json['count'],2)
+        self.assertEqual(self.stock(self.i,self.a),16)
+        with routes.db() as c:
+            row=c.execute("SELECT id,photo FROM item WHERE name='Trójnik'").fetchone()
+        self.assertEqual(self.stock(row['id'],self.a),2)
+        with Image.open(Path(routes.DATA)/'photos'/row['photo']) as cropped:
+            self.assertLess(cropped.width,800)
+            px=cropped.getpixel((cropped.width//2,cropped.height//2))
+            self.assertGreater(px[0],px[2])
+        self.assertEqual(self.post('batch/commit/'+sid,dict(revision=1)).json,r.json)
+        self.assertEqual(self.stock(self.i,self.a),16)
+
+    def test_discard_draft_only(self):
+        sid=self.analyze()['session']
+        self.assertTrue(batch.source_path(sid).exists())
+        self.assertEqual(self.post('batch/discard/'+sid,dict(revision=1)).status_code,409)
+        self.assertEqual(self.post('batch/discard/'+sid,dict(revision=0)).status_code,200)
+        self.assertFalse(batch.source_path(sid).exists())
+        self.assertEqual(self.client.get(BASE+'batch?session='+sid).status_code,404)
+
+    def test_batch_rollback_and_invalid_boxes(self):
+        a=self.analyze(invalid=True)
+        self.assertGreater(a['invalid'],0)
+        sid=a['session']
+        with routes.db() as c:
+            draft=json.loads(c.execute('SELECT draft FROM rz_batch WHERE id=?',(sid,)).fetchone()[0])
+        self.assertEqual(self.post('batch/commit/'+sid,dict(revision=0)).status_code,400)
+        draft[0]['state']='ok'
+        draft.append(dict(draft[0],loc=999999))
+        self.assertEqual(self.post('batch/save/'+sid,dict(draft=draft,revision=0)).status_code,200)
+        photos=set(Path(routes.DATA,'photos').glob('*.jpg'))
+        self.assertEqual(self.post('batch/commit/'+sid,dict(revision=1)).status_code,400)
+        self.assertEqual(set(Path(routes.DATA,'photos').glob('*.jpg')),photos)
+        with routes.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM item WHERE name='Trójnik'").fetchone()[0],0)
+
+    def test_pages_and_disabled_module(self):
+        for url in ('','bulk','batch','?tab=locations&loc='+str(self.a)):
+            self.assertEqual(self.client.get(BASE+url).status_code,200,url)
+        with routes.db() as c:
+            c.execute("UPDATE modules SET enabled=0 WHERE slug='rzeczownik'")
+        try:
+            self.assertEqual(self.client.get(BASE+'bulk').status_code,404)
+            self.assertEqual(self.client.get(BASE+'batch').status_code,404)
+        finally:
+            with routes.db() as c:
+                c.execute("UPDATE modules SET enabled=1 WHERE slug='rzeczownik'")
+
+if __name__ == '__main__':
+    unittest.main()
