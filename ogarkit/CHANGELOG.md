@@ -1,3 +1,9 @@
+# 0.7.7
+
+- Rzeczownik: zdjęcie dokładnego miejsca przedmiotu dla każdej lokalizacji, z ręcznie rysowaną czerwoną ramką.
+- Pełny kadr i proporcje zdjęcia pozostają zachowane; ramka jest zapisana oddzielnie i może być zmieniana bez ponownego przesyłania zdjęcia.
+- Zdjęcie pozostaje przypisane do swojego miejsca także po przeniesieniu lub rozchodzie zapasu.
+
 # 0.7.6
 - Rzeczownik: jedno zdjęcie zawartości dla każdej lokalizacji, opis, tagi i data zdjęcia; opcjonalny opis z AI do ręcznego zatwierdzenia, bez dodawania przedmiotów.
 - Wyszukiwanie tekstowe, głosowe i ze zdjęcia uwzględnia opisy lokalizacji jako osobną grupę wyników. Podgląd zdjęcia po zeskanowaniu QR.

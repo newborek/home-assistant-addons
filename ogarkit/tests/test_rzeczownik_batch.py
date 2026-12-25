@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urljoin
 
 from flask import Flask
 from PIL import Image
@@ -55,6 +56,82 @@ class InventoryBatchTests(unittest.TestCase):
         Image.new('RGB',(800,400),color).save(buf,format='PNG')
         buf.seek(0)
         return buf
+
+    def test_item_place_photo_uncropped_and_independent(self):
+        from modules.rzeczownik import item_place as ip
+        url=BASE+f'item-place/{self.i}/{self.a}'
+        box=[120,210,650,780]
+        original=Image.new('RGB',(800,400),'green')
+        original.paste('blue',(0,0,50,400));original.paste('yellow',(750,0,800,400))
+        buf=io.BytesIO();original.save(buf,format='PNG');buf.seek(0)
+        self.assertEqual(self.client.get(url).status_code,200)
+        response=self.client.post(url,data={'revision':'-1','box':json.dumps(box),'photo':(buf,'garage.png')})
+        self.assertEqual(response.status_code,303,response.data)
+        response=self.client.get(urljoin(url,response.location))
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertIn(b'x="210"',response.data)
+        self.assertIn(b'y="120"',response.data)
+        self.assertIn(b'width="570"',response.data)
+        with routes.db() as c:
+            rec=ip.records(c)[self.i,self.a]
+            self.assertIsNone(c.execute('SELECT photo FROM item WHERE id=?',(self.i,)).fetchone()[0])
+        self.assertEqual(rec['box'],box)
+        fp=ip.PHOTOS/rec['photo']
+        raw=fp.read_bytes()
+        with Image.open(fp) as image:
+            self.assertEqual(image.size,(800,400))
+            self.assertGreater(image.getpixel((10,200))[2],200)
+            self.assertGreater(image.getpixel((790,200))[0],200)
+        with self.client.get(BASE+'place-photo/'+rec['photo']) as response:
+            self.assertEqual(response.status_code,200)
+        self.assertEqual(self.client.get(BASE+f'?tab=locations&loc={self.a}').status_code,200)
+        self.assertIn(b'item-place/',self.client.get(BASE+f'?tab=locations&loc={self.a}').data)
+        newer=[150,200,600,700]
+        self.assertEqual(self.client.post(url,data={'revision':'0','box':json.dumps(newer)}).status_code,303)
+        self.assertEqual(fp.read_bytes(),raw)
+        with routes.db() as c:
+            self.assertEqual(ip.records(c)[self.i,self.a]['box'],newer)
+            self.assertNotIn((self.i,self.b),ip.records(c))
+        self.assertEqual(self.stock(self.i,self.a),12)
+        self.assertEqual(self.stock(self.i,self.b),2)
+        for invalid in ('not JSON','[-1,0,100,100]','[10,10,12,100]','[NaN,0,100,100]','[0,true,100,100]'):
+            self.assertEqual(self.client.post(url,data={'revision':'1','box':invalid}).status_code,400)
+        self.assertEqual(self.client.post(url,data={'revision':'0','box':''}).status_code,400)
+        self.assertEqual(self.client.get(BASE+f'item-place/{self.j}/{self.b}').status_code,404)
+        self.assertEqual(self.client.post(url,data={'revision':'1','box':''}).status_code,303)
+        self.assertEqual(fp.read_bytes(),raw)
+        with routes.db() as c:
+            self.assertIsNone(ip.records(c)[self.i,self.a]['box'])
+        self.assertEqual(self.client.post(url,data={'revision':'2','box':json.dumps(box),'photo':(self._location_image('blue'),'new.png')}).status_code,303)
+        with routes.db() as c:
+            fresh=ip.records(c)[self.i,self.a]
+        self.assertFalse(fp.exists())
+        self.assertTrue((ip.PHOTOS/fresh['photo']).exists())
+        self.assertEqual(self.client.post(BASE+f'?item={self.i}',data={'action':'move','iid':self.i,'qty':12,'src':self.a,'dest':self.b}).status_code,302)
+        page=self.client.get(BASE+f'?item={self.i}')
+        self.assertIn('Brak zapasu'.encode(),page.data)
+        self.assertIn(fresh['photo'].encode(),page.data)
+        with routes.db() as c:
+            self.assertNotIn((self.i,self.b),ip.records(c))
+        self.assertEqual(self.stock(self.i,self.a),0)
+        self.assertEqual(self.stock(self.i,self.b),14)
+        self.assertEqual(self.client.post(url,data={'action':'remove','revision':'3'}).status_code,303)
+        self.assertFalse((ip.PHOTOS/fresh['photo']).exists())
+        self.assertEqual(self.stock(self.i,self.b),14)
+        self.assertEqual(self.client.get(url).status_code,404)
+
+    def test_item_place_cleanup_on_delete(self):
+        from modules.rzeczownik import item_place as ip
+        url=BASE+f'item-place/{self.i}/{self.a}'
+        self.assertEqual(self.client.post(url,data={'revision':'-1','photo':(self._location_image(),'garage.png'),'box':'[10,20,300,400]'}).status_code,303)
+        with routes.db() as c:
+            rec=ip.records(c)[self.i,self.a]
+        self.assertEqual(self.client.post(BASE+f'?item={self.i}',data={'action':'delete','iid':self.i}).status_code,302)
+        with routes.db() as c:
+            self.assertNotIn((self.i,self.a),ip.records(c))
+        self.assertFalse((ip.PHOTOS/rec['photo']).exists())
+        self.assertEqual(self.client.get(BASE+'place-photo/'+rec['photo']).status_code,404)
+        self.assertEqual(self.stock(self.j,self.a),5)
 
     def test_location_photo_and_search_without_inventory(self):
         from modules.rzeczownik import location_content as lc
