@@ -1,4 +1,5 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dodawanie zbiorcze – Rzeczownik</title><link rel="stylesheet" href="../../static/rz_batch.css"></head><body>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dodawanie zbiorcze – Rzeczownik</title><link rel="stylesheet" href="../../static/rz_batch.css"><link rel="stylesheet" href="../../static/rz_navigation.css"></head><body>
+{% from 'rz_navigation.html' import header %}{{header('./','add',source)}}
 <a class="back" href="./{% if source %}?tab=locations&loc={{source}}{% endif %}">← Rzeczownik</a>
 <h1>Dodawanie zbiorcze AI</h1>
 {% if not selected %}
@@ -43,4 +44,4 @@
 <div class="sticky"><button id="commit" class="wide" disabled>Zapisz zatwierdzone do magazynu</button></div>
 <script id="data" type="application/json">{{ {'session':selected,'locs':locs,'items':items}|tojson }}</script>
 {% endif %}{% endif %}
-<script src="../../static/rz_batch.js"></script></body></html>
+<script src="../../static/rz_batch.js"></script><script src="../../static/rz_navigation.js"></script></body></html>

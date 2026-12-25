@@ -310,6 +310,44 @@ class InventoryBatchTests(unittest.TestCase):
         with routes.db() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM item WHERE name='Trójnik'").fetchone()[0],0)
 
+    def test_new_navigation_and_dedicated_add_views(self):
+        main=self.client.get(BASE)
+        self.assertEqual(main.status_code,200)
+        for label in ('Szukaj','Lokalizacje','Dodaj','Więcej'):
+            self.assertIn(label.encode(),main.data)
+        self.assertIn(b'rz-topnav',main.data)
+        self.assertIn(b'rz-filter-category',main.data)
+        self.assertIn(b'rz-filter-location',main.data)
+        self.assertIn(f'data-item="{self.i}"'.encode(),main.data)
+        self.assertIn(f'data-locations="{self.a} {self.b}"'.encode(),main.data)
+        self.assertNotIn(b'data-og-form',main.data)
+        for tab in ('add','add&kind=item','add&kind=photo','add&kind=location','more','categories','tags','history','qr','ai','scan'):
+            self.assertEqual(self.client.get(BASE+'?tab='+tab).status_code,200,tab)
+        select=self.client.get(BASE+f'?tab=add&kind=photo&loc={self.a}')
+        self.assertEqual(select.status_code,302)
+        self.assertEqual(urljoin(BASE,select.location),BASE+f'location-content/{self.a}')
+        self.assertIn(b'data-og-form',self.client.get(BASE+f'?tab=add&kind=item&loc={self.a}').data)
+        add=self.client.post(BASE+'?tab=add&kind=item',data={'action':'new','name':'Test nowego menu','dest':self.a,'qty':3})
+        self.assertEqual(add.status_code,302)
+        with routes.db() as c:
+            iid=c.execute("SELECT id FROM item WHERE name='Test nowego menu'").fetchone()[0]
+        self.assertEqual(self.stock(iid,self.a),3)
+        page=self.client.get(BASE+f'?item={iid}')
+        self.assertIn(b'rz-item-manage',page.data)
+        self.assertIn(f'item-place/{iid}/{self.a}'.encode(),page.data)
+        bad=self.client.post(BASE+'?tab=add&kind=item',data={'action':'new','name':'','dest':self.a,'qty':1})
+        self.assertIn(b'data-og-form',bad.data)
+        self.assertIn('Podaj nazwę'.encode(),bad.data)
+        new_loc=self.client.post(BASE+f'?tab=add&kind=location&loc={self.a}',data={'action':'location','newloc':'Nowa podlokalizacja','parent':self.a,'icon':'box'})
+        self.assertEqual(new_loc.status_code,302)
+        with routes.db() as c:
+            self.assertEqual(c.execute("SELECT parent FROM loc WHERE name='Nowa podlokalizacja'").fetchone()[0],self.a)
+        for uri in ('batch','bulk',f'location-content/{self.a}',f'item-place/{self.i}/{self.a}'):
+            page=self.client.get(BASE+uri)
+            self.assertEqual(page.status_code,200,uri)
+            self.assertIn(b'rz-topnav',page.data)
+            self.assertIn(b'rz_navigation.js',page.data)
+
     def test_pages_and_disabled_module(self):
         for url in ('','bulk','batch','?tab=locations&loc='+str(self.a)):
             self.assertEqual(self.client.get(BASE+url).status_code,200,url)

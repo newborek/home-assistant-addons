@@ -1,0 +1,39 @@
+{% for l in locs if l.id==lid %}
+<a class="rz-page-back" href="./?tab=locations{% if l.parent %}&loc={{l.parent}}{% endif %}">{{icon('back')}} Wyżej</a>
+<h2 class="rz-location-heading">{{loc_icon(l)}} {{l.path}}</h2>
+{% set content=loc_content.get(l.id) %}
+{% if content %}
+<details class="rz-fold rz-location-panel" open><summary>{{icon('image')}} Zdjęcie zawartości {{icon('chevron','rz-chevron')}}</summary>
+ {% if content.photo %}<a class="photo-link" data-view-photo href="location-photo/{{content.photo}}" aria-label="Powiększ zdjęcie lokalizacji"><img class="location-photo" src="location-photo/{{content.photo}}" alt="Zawartość: {{l.name}}"></a>{% if content.photo_at %}<small>Zdjęcie: {{content.photo_at[:10]}} · {{content.photo_at[11:16]}}</small>{% endif %}{% endif %}
+ {% if content.description %}<p class="location-content-description">{{content.description}}</p>{% endif %}
+ {% if content.tags %}<div class="location-content-tags">{% for t in content.tags.split(', ') %}<a href="./?tab=items&q={{t|urlencode}}">{{t}}</a>{% endfor %}</div>{% endif %}
+ <p><small>Opis fotograficzny – bez ewidencji ilości.</small></p><a class="btn outline wide" href="location-content/{{l.id}}">Edytuj zdjęcie zawartości</a>
+</details>
+{% else %}<a class="btn rz-photo-action" href="location-content/{{l.id}}">{{icon('image')}} Zdjęcie zawartości</a>{% endif %}
+{% for r in qrs if r.loc==l.id %}<p><small>{{icon('qr')}} {{r.code}}</small></p>{% endfor %}
+{% endfor %}
+{% if not lid %}<h2 class="rz-section-title">Lokalizacje</h2>{% else %}{% if locs|selectattr('id','equalto',lid)|list %}<h3 class="rz-section-title">Podlokalizacje</h3>{% endif %}{% endif %}
+<div data-search-scope>
+ <div class="rz-search-row"><div class="searchbar">{{icon('search')}}<input placeholder="Szukaj lokalizacji…" class="text-search" aria-label="Szukaj lokalizacji"></div><a class="rz-icon-button" href="./?tab=scan" aria-label="Skanuj QR">{{icon('qr')}}</a></div>
+ <small class="text-search-status" role="status"></small>
+ <div class="rz-list">
+ {% for l in locs if l.parent==lid %}<article class="searchable location-child" data-search="{{l.name}} {{l.path}}"><a class="rz-location-row" href="./?tab=locations&loc={{l.id}}"><span class="rz-thumb">{% if l.id in loc_content and loc_content[l.id].photo %}<img src="location-photo/{{loc_content[l.id].photo}}" alt="" loading="lazy">{% else %}{{loc_icon(l)}}{% endif %}</span><span class="rz-item-text"><span class="rz-item-name">{{l.name}}</span>{% set children=locs|selectattr('parent','equalto',l.id)|list|length %}{% if children or l.id in loc_content %}<small class="rz-item-desc">{% if children %}{{children}} podlokalizacji{% endif %}{% if children and l.id in loc_content %} · {% endif %}{% if l.id in loc_content %}Zdjęcie zawartości{% endif %}</small>{% endif %}</span>{{icon('chevron','rz-chevron')}}</a></article>{% endfor %}
+ </div>
+</div>
+{% if lid %}
+{% set here=stocks|selectattr('loc','equalto',lid)|list %}
+{% if here %}<h3 class="rz-section-title">Przedmioty</h3><div class="rz-list">
+{% for s in here %}{% for i in items if i.id==s.item %}<article><a class="rz-inventory-row" href="./?item={{i.id}}"><span class="rz-thumb">{% if i.photo %}<img src="photo/{{i.photo}}" loading="lazy" alt="">{% else %}{{item_icon(i)}}{% endif %}</span><span class="rz-item-text"><span class="rz-item-name">{{i.name}}</span><span class="rz-item-desc">{{i.category}}{% if (i.id,s.loc) in item_places %} · zdjęcie miejsca{% endif %}{% for loan in loans if loan.item==i.id and loan.loc==s.loc %} · pożyczono {{loan.stamp[:10]}} ({{loan.qty}} {{i.unit}}){% endfor %}</span></span><span class="rz-item-qty">{{'%g'|format(s.qty)}} {{i.unit}}</span>{{icon('chevron','rz-chevron')}}</a>{% if (i.id,s.loc) in item_places %}<a class="rz-text-action" style="margin-left:10px" href="item-place/{{i.id}}/{{s.loc}}">{{icon('image')}} Zdjęcie miejsca</a>{% endif %}</article>{% endfor %}{% endfor %}
+</div>{% endif %}
+{% for l in locs if l.id==lid %}
+<details class="rz-fold"><summary>{{icon('search')}} Przedmioty w podlokalizacjach {{icon('chevron','rz-chevron')}}</summary><input placeholder="Szukaj tutaj" class="text-search"><small class="text-search-status" role="status"></small>{% for s in stocks if s.loc in descendants %}{% for i in items if i.id==s.item %}<article class="searchable" data-search="{{i.name}} {{i.tags}}"><a href="./?item={{i.id}}">{{i.name}} · {{s.qty}} {{i.unit}}</a>{% for child in locs if child.id==s.loc %}<div>{{child.path}}</div>{% endfor %}</article>{% endfor %}{% endfor %}</details>
+<details class="rz-fold" {% if error %}open{% endif %}><summary>{{icon('more')}} Zarządzaj lokalizacją {{icon('chevron','rz-chevron')}}</summary>
+ {{choice('bulk?loc='~l.id,'checklist','Operacje zbiorcze')}}
+ {{choice('?tab=add&kind=item&loc='~l.id,'box-plus','Dodaj nowy przedmiot')}}
+ {{choice('batch?loc='~l.id,'scan','Zbiorczo AI')}}
+ {{choice('?tab=add&kind=location&loc='~l.id,'folder-plus','Dodaj podlokalizację')}}
+ <details class="rz-fold" {% if error and form.get('action')=='editloc' %}open{% endif %}><summary>{{icon('edit')}} Edytuj / przenieś lokalizację {{icon('chevron','rz-chevron')}}</summary><form method="post"><input type="hidden" name="action" value="editloc"><input type="hidden" name="lid" value="{{l.id}}">{{locfields(l)}}<button>Zapisz</button></form></details>
+ <details class="rz-fold" {% if error and form.get('action') in ['move','increase'] %}open{% endif %}><summary>{{icon('plus')}} Dodaj istniejący przedmiot {{icon('chevron','rz-chevron')}}</summary><input placeholder="Szukaj…" class="text-search"><small class="text-search-status" role="status"></small>{% for i in items %}<details class="searchable" data-search="{{i.name}} {{i.tags}}" {% if error and form.get('iid')==i.id|string %}open{% endif %}><summary>{{i.name}}</summary>{% if stocks|selectattr('item','equalto',i.id)|list %}{{operation(i,'move',None,lid)}}{% endif %}{{operation(i,'increase',None,lid)}}</details>{% endfor %}</details>
+</details>
+{% endfor %}
+{% endif %}

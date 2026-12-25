@@ -1,0 +1,78 @@
+{%- macro icon(name, cls='') -%}
+<svg class="rz-icon {{cls}}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name=='search' %}<circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/>
+{% elif name=='pin' %}<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>
+{% elif name=='plus' %}<path d="M12 5v14M5 12h14"/>
+{% elif name=='more' %}<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>
+{% elif name=='box-plus' %}<path d="m12 3 8 4.5-8 4.5-8-4.5L12 3ZM4 8v9l8 4.5 8-4.5v-5M12 12v9M20 4v6M17 7h6"/>
+{% elif name=='scan' %}<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/><path d="M8 8h8v8H8z"/>
+{% elif name=='image' %}<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.4"/><path d="m3 17 6-6 4 4 3-3 5 5"/>
+{% elif name=='folder-plus' %}<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M12 11v6M9 14h6"/>
+{% elif name=='checklist' %}<path d="m3 6 2 2 4-4M3 12l2 2 4-4M3 18l2 2 4-4M12 6h9M12 12h9M12 18h9"/>
+{% elif name=='shapes' %}<rect x="3" y="3" width="7" height="7" rx="1"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="m3 21 3.5-8 3.5 8Z M14 14h7v7h-7z"/>
+{% elif name=='tag' %}<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7.5" cy="7.5" r="1.2"/>
+{% elif name=='history' %}<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>
+{% elif name=='qr' %}<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/><path d="M6 6h1M17 6h1M6 17h1"/>
+{% elif name=='sparkles' %}<path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3ZM5 3v4M3 5h4M19 17v4M17 19h4"/>
+{% elif name=='chevron' %}<path d="m9 6 6 6-6 6"/>
+{% elif name=='down' %}<path d="m6 9 6 6 6-6"/>
+{% elif name=='back' %}<path d="m12 5-7 7 7 7M5 12h14"/>
+{% elif name=='x' %}<path d="m6 6 12 12M18 6 6 18"/>
+{% elif name=='filter' %}<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/>
+{% elif name=='check' %}<path d="m5 12 4 4L19 6"/>
+{% elif name=='camera' %}<path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>
+{% elif name=='mic' %}<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>
+{% elif name=='move' %}<path d="m7 7-4 4 4 4M3 11h18m-4-4 4 4-4 4"/>
+{% elif name=='edit' %}<path d="m15 4 5 5M4 20l5-1 12-12-5-5L4 14Z"/>
+{% elif name=='minus' %}<path d="M5 12h14"/>
+{% elif name=='cpu' %}<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>
+{% elif name=='switch' %}<rect x="4" y="6" width="16" height="12" rx="5"/><circle cx="14" cy="12" r="3"/>
+{% elif name=='wrench' %}<path d="M14 6 18 2a7 7 0 0 1-1 12l-8 8-4-4 8-8a7 7 0 0 1 1-4Z"/>
+{% elif name=='pipe' %}<path d="M4 4h7v9h9v7H11a7 7 0 0 1-7-7zM3 7h9M17 12v9"/>
+{% elif name=='house' %}<path d="m3 11 9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/>
+{% elif name=='garage' %}<path d="m3 9 9-6 9 6v12H3zM6 21V10h12v11M6 14h12M6 17h12"/>
+{% elif name=='attic' %}<path d="m3 15 9-12 9 12v6H3zM9 15h6v6"/>
+{% elif name=='fire' %}<path d="M12 2c5 7 8 9 8 14a8 8 0 0 1-16 0c0-4 3-7 4-8 0 4 2 5 3 5 2-4 2-7 1-11Z"/>
+{% elif name=='shelf' %}<path d="M4 3v18M20 3v18M4 10h16M4 17h16M7 5h5v5M13 11h5v6"/>
+{% elif name in ['loan','person'] %}<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/>
+{% elif name=='car' %}<path d="m5 7 2-4h10l2 4 2 5v6H3v-6zM3 12h18M6 16h1M17 16h1M5 18v3M19 18v3"/>
+{% elif name=='folder' %}<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+{% else %}<path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9"/>
+{% endif %}</svg>
+{%- endmacro -%}
+{% macro item_icon(i) %}{% set category=(i.category or '')|lower %}{{icon('cpu' if 'elektronik' in category else 'switch' if 'elektry' in category else 'pipe' if 'hydraul' in category else 'wrench' if 'narzędz' in category or 'narzedz' in category else 'box')}}{% endmacro %}
+{% macro loc_icon(l) %}{{icon('wrench' if l.icon=='tools' else l.icon)}}{% endmacro %}
+{% macro choice(url, ico, title, description='') %}
+<a href="{{url}}" class="rz-menu-choice"><span class="rz-menu-symbol">{{icon(ico)}}</span><span class="rz-menu-text"><strong>{{title}}</strong>{% if description %}<small>{{description}}</small>{% endif %}</span>{{icon('chevron','rz-chevron')}}</a>
+{% endmacro %}
+{% macro add_choices(root='./', lid=None) %}
+{% set context='&loc='~lid if lid else '' %}
+{{choice(root~'?tab=add&kind=item'~context,'box-plus','Nowy przedmiot','Ręcznie lub z AI')}}
+{{choice(root~'batch'~('?loc='~lid if lid else ''),'scan','Zbiorczo AI','Wiele przedmiotów z jednego zdjęcia')}}
+{{choice(root~('location-content/'~lid if lid else '?tab=add&kind=photo'),'image','Zdjęcie zawartości','Bez ewidencji pojedynczych sztuk')}}
+{{choice(root~'?tab=add&kind=location'~context,'folder-plus','Nowa lokalizacja','Pudełko, regał lub pomieszczenie')}}
+{% endmacro %}
+{% macro more_choices(root='./', lid=None) %}
+{{choice(root~'bulk'~('?loc='~lid if lid else ''),'checklist','Operacje zbiorcze','Przenoszenie i edycja wielu przedmiotów')}}
+{{choice(root~'?tab=categories','shapes','Kategorie')}}
+{{choice(root~'?tab=tags','tag','Tagi')}}
+{{choice(root~'?tab=history','history','Historia')}}
+{{choice(root~'?tab=qr','qr','Etykiety QR')}}
+{{choice(root~'?tab=ai','sparkles','Ustawienia AI')}}
+{% endmacro %}
+{% macro header(root='./', active='items', lid=None) %}
+<div class="rz-header">
+ <a class="rz-home" href="{{root}}../../">{{icon('back')}} OgarKit</a>
+ <h1>Rzeczownik</h1>
+</div>
+<div class="rz-nav-sticky">
+ <nav class="rz-topnav" aria-label="Rzeczownik">
+  <a class="rz-nav-link {{'is-active' if active in ['items','scan'] else ''}}" href="{{root}}?tab=items" {% if active in ['items','scan'] %}aria-current="page"{% endif %}>{{icon('search')}}<span>Szukaj</span></a>
+  <a class="rz-nav-link {{'is-active' if active=='locations' else ''}}" href="{{root}}?tab=locations" {% if active=='locations' %}aria-current="page"{% endif %}>{{icon('pin')}}<span>Lokalizacje</span></a>
+  <a class="rz-nav-link rz-add-nav {{'is-active' if active=='add' else ''}}" href="{{root}}?tab=add{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-add-menu" aria-expanded="false" aria-controls="rz-add-menu"><span class="rz-add-symbol">{{icon('plus')}}</span><span>Dodaj</span></a>
+  <a class="rz-nav-link {{'is-active' if active in ['more','categories','tags','history','qr','ai'] else ''}}" href="{{root}}?tab=more{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-more-menu" aria-expanded="false" aria-controls="rz-more-menu">{{icon('more')}}<span>Więcej</span></a>
+ </nav>
+ <section id="rz-add-menu" class="rz-nav-menu" aria-label="Dodaj" hidden><div class="rz-menu-head"><b>Dodaj</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{add_choices(root,lid)}}</section>
+ <section id="rz-more-menu" class="rz-nav-menu" aria-label="Więcej" hidden><div class="rz-menu-head"><b>Zarządzanie</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{more_choices(root,lid)}}</section>
+</div>
+{% endmacro %}

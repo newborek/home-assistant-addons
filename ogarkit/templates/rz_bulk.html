@@ -1,4 +1,5 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Operacje zbiorcze – Rzeczownik</title><link rel="stylesheet" href="../../static/rz_batch.css"></head><body>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Operacje zbiorcze – Rzeczownik</title><link rel="stylesheet" href="../../static/rz_batch.css"><link rel="stylesheet" href="../../static/rz_navigation.css"></head><body>
+{% from 'rz_navigation.html' import header %}{{header('./','more',source)}}
 <a class="back" href="./{% if source %}?tab=locations&loc={{source}}{% endif %}">← Rzeczownik</a>
 <h1>Operacje zbiorcze</h1>
 {% if current %}<details class="panel"><summary><b>Przenieś całą lokalizację</b></summary><p>{{current.path}} wraz z podlokalizacjami, zapasami i kodami QR.</p><label>Nowa lokalizacja nadrzędna<select id="new-parent"><option value="">Brak (poziom główny)</option>{% for l in parents %}<option value="{{l.id}}" {% if l.id==current.parent %}selected{% endif %}>{{l.path}}</option>{% endfor %}</select></label><button id="move-location" data-loc="{{current.id}}" class="wide">Przenieś lokalizację</button><p id="location-status" role="status"></p></details>{% endif %}
@@ -7,7 +8,7 @@
 <div id="source-wrap"><label>Lokalizacja źródłowa<select id="source"><option value="">Wszystkie lokalizacje</option>{% for l in locs %}<option value="{{l.id}}" {% if l.id==source %}selected{% endif %}>{{l.path}}</option>{% endfor %}</select></label></div>
 <label>Szukaj<input id="search" type="search" placeholder="Nazwa, kategoria, tag lub miejsce"></label>
 <div class="row"><label class="row"><input type="checkbox" id="selectAll"> Zaznacz widoczne</label><span class="grow"></span><button class="outline" type="button" id="clear" hidden>Wyczyść</button></div>
-<small id="selection" aria-live="polite"></small>
+<small id="selection" aria-live="polite"></small><p class="muted" id="seed-info" hidden></p>
 <div id="list"></div></div>
 <div id="confirm-panel" class="panel" hidden>
 <h2>Sprawdź operację</h2>
@@ -18,4 +19,4 @@
 <p id="status" class="status" role="status"></p>
 <div class="sticky"><button id="next" class="wide" disabled>Sprawdź zaznaczone</button></div>
 <script id="data" type="application/json">{{ {'locs':locs,'items':items,'stocks':stocks,'cats':cats,'tags':tags}|tojson }}</script>
-<script src="../../static/rz_bulk.js"></script></body></html>
+<script src="../../static/rz_bulk.js"></script><script src="../../static/rz_navigation.js"></script></body></html>

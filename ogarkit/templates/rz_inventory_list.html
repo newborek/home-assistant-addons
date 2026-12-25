@@ -1,0 +1,40 @@
+<div class="rz-search-row">
+ <div class="searchbar">{{icon('search')}}<input id="inventory-search" placeholder="Szukaj…" class="text-search" aria-label="Szukaj przedmiotu, miejsca, tagu">
+ {% if ai_enabled %}<button type="button" class="search-icon" aria-label="Szukaj głosowo" aria-controls="voice-search-panel" aria-expanded="false" onclick="toggleSearchPanel(this,'voice-search-panel')">{{icon('mic')}}</button>{% endif %}</div>
+ {% if ai_enabled %}<button type="button" class="rz-icon-button search-icon" aria-label="Szukaj ze zdjęcia" aria-controls="photo-search-panel" aria-expanded="false" onclick="toggleSearchPanel(this,'photo-search-panel')">{{icon('camera')}}</button>{% endif %}
+ <a class="rz-icon-button" href="./?tab=scan" aria-label="Skanuj QR">{{icon('qr')}}</a>
+</div>
+<div class="rz-list-tools"><small id="inventory-search-status" class="text-search-status" role="status">{{items|length}} przedmiotów</small><span class="rz-list-actions">
+ <button type="button" class="rz-text-action" id="rz-filter-toggle" data-rz-toggle="rz-filters" aria-controls="rz-filters" aria-expanded="false">{{icon('filter')}} Filtry</button>
+ <button type="button" class="rz-text-action" id="rz-select" aria-pressed="false">{{icon('checklist')}}<span data-select-label>Zaznacz</span></button>
+</span></div>
+<section class="rz-filter-panel" id="rz-filters" hidden>
+ <div class="rz-filter-grid">
+ <label>Kategoria<select id="rz-filter-category"><option value="">Wszystkie</option><option value="__none__">Bez kategorii</option>{% for cat in cats %}<option value="{{cat}}">{{cat}}</option>{% endfor %}</select></label>
+ <label>Lokalizacja<select id="rz-filter-location"><option value="">Wszystkie</option>{% for l in locs %}<option value="{{l.id}}">{{l.path}}</option>{% endfor %}</select></label>
+ </div>
+ <div id="stock-filter" role="group" aria-label="Filtr zapasów"><button type="button" class="btn" data-mode="all" aria-pressed="true" style="flex:1">Wszystkie</button><button type="button" class="btn outline" data-mode="positive" aria-pressed="false" style="flex:1">Na stanie</button><button type="button" class="btn outline" data-mode="zero" aria-pressed="false" style="flex:1">Stan zerowy</button></div>
+ <button type="button" class="rz-text-action" id="rz-clear-filters">{{icon('x')}} Wyczyść filtry</button>
+</section>
+{% if ai_enabled %}
+<section class="panel ai-search-panel" id="voice-search-panel" hidden><div class="search-panel-head"><b>Wyszukiwanie głosowe</b><button type="button" class="outline" onclick="closeSearchPanels(true)" aria-label="Wróć do wyszukiwania tekstowego">✕ Zamknij</button></div><div class="voice-box"><textarea class="voice-text" placeholder="Gdzie mam filtr oleju?"></textarea><button type="button" class="outline" onclick="dictate(this)">🎙 Mów</button> <button type="button" onclick="voiceAI(this,true)">Szukaj</button><small>Tekst zostanie wysłany do Gemini.</small><p class="voice-status" role="status"></p><div class="voice-results"></div></div></section>
+<section class="panel ai-search-panel" id="photo-search-panel" hidden><div class="search-panel-head"><b>Wyszukiwanie ze zdjęcia</b><button type="button" class="outline" onclick="closeSearchPanels(true)" aria-label="Wróć do wyszukiwania tekstowego">✕ Zamknij</button></div><label>Zdjęcie<input id="searchphoto" type="file" accept="image/*"></label><small>Zdjęcie zostanie wysłane do Google po kliknięciu. Dopasowanie odbywa się lokalnie.</small><button type="button" class="wide" onclick="searchAI(this)">Znajdź podobne</button><p id="searchstatus" role="status"></p><div id="searchresults"></div></section>
+{% endif %}
+<div class="rz-select-toolbar" id="rz-select-tools" hidden><label><input id="rz-select-all" type="checkbox"> Zaznacz widoczne</label><small id="rz-selection-count" role="status"></small></div>
+<div class="rz-list" id="rz-inventory-list">
+{% for i in items %}
+{% set itemstocks=stocks|selectattr('item','equalto',i.id)|list %}
+<article class="searchable inventory-card" data-item="{{i.id}}" data-category="{{i.category or ''}}" data-locations="{{itemstocks|map(attribute='loc')|join(' ')}}" data-qty="{{itemstocks|sum(attribute='qty')}}" data-search="{{i.name}} {{i.category}} {{i.tags}} {{i.note}} {% for s in itemstocks %}{% for l in locs if l.id==s.loc %}{{l.path}} {% endfor %}{% endfor %}">
+ <input type="checkbox" class="rz-select-checkbox" aria-label="Zaznacz {{i.name}}" hidden>
+ <a class="rz-inventory-row" href="./?item={{i.id}}">
+  <span class="rz-thumb">{% if i.photo %}<img src="photo/{{i.photo}}" loading="lazy" alt="">{% else %}{{item_icon(i)}}{% endif %}</span>
+  <span class="rz-item-text"><span class="rz-item-name">{{i.name}}</span><span class="rz-item-desc">{% if itemstocks %}{% for l in locs if l.id==itemstocks[0].loc %}{{l.path}}{% endfor %}{% if itemstocks|length>1 %} · +{{itemstocks|length-1}}{% endif %}{% else %}{{i.category or 'Brak zapasu'}}{% endif %}{% if i.service_shared %} · Serwisownik{% endif %}</span></span>
+  <span class="rz-item-qty">{{'%g'|format(itemstocks|sum(attribute='qty'))}} {{i.unit}}</span>{{icon('chevron','rz-chevron')}}
+ </a>
+</article>
+{% endfor %}
+</div>
+<p id="rz-empty" class="rz-empty" {% if items %}hidden{% endif %}>Brak pasujących przedmiotów.</p>
+<section id="location-search-results" hidden><h2 class="rz-section-title">Zawartość lokalizacji</h2><small>Wyniki z opisów fotograficznych, bez ewidencji ilości.</small>{% for l in locs if l.id in loc_content %}{% set content=loc_content[l.id] %}<article class="searchable location-match" data-locations="{{l.id}}" data-search="{{l.path}} {{content.description}} {{content.tags}}" hidden><a href="./?tab=locations&loc={{l.id}}">{% if content.photo %}<img src="location-photo/{{content.photo}}" alt="" loading="lazy">{% endif %}<strong>{{l.path}}</strong><p>{{content.description|truncate(220)}}</p><small>{{content.tags}}</small></a></article>{% endfor %}</section>
+<div class="rz-selection-bar" id="rz-selection-bar" hidden><button type="button" id="rz-selected-next" disabled>Operacje zbiorcze (0)</button></div>
+<script id="rz-location-tree" type="application/json">{{locs|tojson}}</script>

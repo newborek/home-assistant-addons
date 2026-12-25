@@ -1,6 +1,7 @@
 <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zdjęcie miejsca – Rzeczownik</title>
 <link rel="stylesheet" href="../../../../static/rz_batch.css"><link rel="stylesheet" href="../../../../static/rz_item_place.css">
-</head><body>
+<link rel="stylesheet" href="../../../../static/rz_navigation.css"></head><body>
+{% from 'rz_navigation.html' import header %}{{header('../../','items',loc.id)}}
 <a class="back" href="../../?item={{item.id}}">← Przedmiot</a>
 <h1>Zdjęcie miejsca</h1><h2>{{item.name}}</h2><p class="muted">{{loc.path}}{% if not stock %} · brak zapasu{% endif %}</p>
 {% if error %}<p role="alert" class="error">{{error}}</p>{% endif %}
@@ -22,4 +23,4 @@
 </form>
 {% if record %}<form method="post" onsubmit="return confirm('Usunąć zdjęcie miejsca? Przedmiot i jego stan pozostaną bez zmian.')"><input type="hidden" name="action" value="remove"><input type="hidden" name="revision" value="{{record.revision}}"><button type="submit" class="outline danger wide">Usuń zdjęcie miejsca</button></form>{% endif %}
 <script src="../../../../static/rz_item_place.js"></script>
-</body></html>
+<script src="../../../../static/rz_navigation.js"></script></body></html>

@@ -1,0 +1,30 @@
+<a class="rz-page-back" href="./?tab=items">{{icon('back')}} Przedmioty</a>
+{% for i in items if i.id==iid %}
+<div class="item-head">
+ {% if i.photo %}<a class="photo-link" data-view-photo href="photo/{{i.photo}}" aria-label="Powiększ zdjęcie przedmiotu"><img src="photo/{{i.photo}}" alt="{{i.name}}"></a>{% else %}<span class="fallback-icon">{{item_icon(i)}}</span>{% endif %}
+ <div><h2>{{i.name}}</h2><small>{{i.category}}</small><p><b>Łącznie: {{'%g'|format(stocks|selectattr('item','equalto',i.id)|sum(attribute='qty'))}} {{i.unit}}</b></p></div>
+</div>
+{% if i.note %}<p>{{i.note}}</p>{% endif %}
+<h3 class="rz-section-title">Lokalizacje</h3>
+{% for s in stocks if s.item==iid %}{% for l in locs if l.id==s.loc %}
+<article class="stock-card">
+ <div class="row"><a href="./?tab=locations&loc={{l.id}}">{{l.path}}</a><strong>{{'%g'|format(s.qty)}} {{i.unit}}</strong></div>
+ {% set p=item_places.get((i.id,l.id)) %}
+ {% if p %}<details class="rz-fold rz-place-fold"><summary>{{icon('image')}} Pokaż zdjęcie miejsca {{icon('chevron','rz-chevron')}}</summary>{{placepreview(p,i.id,l.id)}}<a class="btn outline wide" href="item-place/{{i.id}}/{{l.id}}">Edytuj zdjęcie miejsca</a></details>
+ {% else %}<a class="btn rz-photo-action" href="item-place/{{i.id}}/{{l.id}}">{{icon('pin')}} Dodaj zdjęcie miejsca</a>{% endif %}
+ <div class="rz-card-actions"><button type="button" class="rz-outline" data-rz-toggle="rz-move-{{l.id}}" aria-controls="rz-move-{{l.id}}" aria-expanded="{{'true' if error and form.get('action')=='move' and form.get('src')==l.id|string else 'false'}}">{{icon('move')}} Przenieś</button><button type="button" class="rz-outline" data-rz-manage="rz-item-manage">{{icon('more')}} Zarządzaj</button></div>
+ <div id="rz-move-{{l.id}}" {% if not(error and form.get('action')=='move' and form.get('src')==l.id|string) %}hidden{% endif %} style="margin-top:12px">{{operation(i,'move',l.id)}}</div>
+</article>
+{% endfor %}{% endfor %}
+{% for l in locs if (i.id,l.id) in item_places %}{% if not (stocks|selectattr('item','equalto',i.id)|selectattr('loc','equalto',l.id)|list) %}
+<article class="stock-card"><div class="row"><a href="./?tab=locations&loc={{l.id}}">{{l.path}}</a><small>Brak zapasu</small></div><small>Zapisane miejsce</small><details class="rz-fold rz-place-fold"><summary>{{icon('image')}} Pokaż zdjęcie miejsca {{icon('chevron','rz-chevron')}}</summary>{{placepreview(item_places[(i.id,l.id)],i.id,l.id)}}<a class="btn outline wide" href="item-place/{{i.id}}/{{l.id}}">Edytuj zdjęcie miejsca</a></details></article>
+{% endif %}{% endfor %}
+{% if not (stocks|selectattr('item','equalto',i.id)|list) %}<p class="rz-empty">Brak zapasu w lokalizacjach.</p>{% endif %}
+<details class="rz-fold rz-item-manage" id="rz-item-manage" {% if error %}open{% endif %} style="scroll-margin-top:90px">
+ <summary>{{icon('more')}} Zarządzaj przedmiotem {{icon('chevron','rz-chevron')}}</summary>
+ {% for action, title, ico in [('increase','Dodaj zapas','plus'),('decrease','Rozchód','minus'),('move','Przenieś','move')] %}
+ {% if action=='increase' or stocks|selectattr('item','equalto',i.id)|list %}<details class="rz-fold" {% if error and form.get('action')==action %}open{% endif %}><summary>{{icon(ico)}} {{title}}{{icon('chevron','rz-chevron')}}</summary>{{operation(i,action)}}</details>{% endif %}
+ {% endfor %}
+ <details class="rz-fold" {% if error and form.get('action')=='edit' %}open{% endif %}><summary>{{icon('edit')}} Edytuj dane {{icon('chevron','rz-chevron')}}</summary>{{itemform(i)}}<form method="post" onsubmit="return confirm('Usunąć przedmiot i jego zapas?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="iid" value="{{i.id}}"><button class="danger" title="Usuń przedmiot">Usuń przedmiot</button></form></details>
+</details>
+{% else %}<p class="rz-empty">Nie znaleziono przedmiotu.</p>{% endfor %}

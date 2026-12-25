@@ -1,3 +1,10 @@
+# 0.7.8
+
+- Rzeczownik: nowa mobilna nawigacja u góry (Szukaj, Lokalizacje, Dodaj, Więcej), z lokalnymi ikonami i rozwijanymi menu.
+- Zwarta lista przedmiotów i lokalizacji, wyszukiwanie tekstowe, filtry kategorii, lokalizacji i stanu oraz skrót do skanowania QR.
+- Bezpośrednie zaznaczanie przedmiotów na liście i przekazywanie wyboru do operacji zbiorczych.
+- Uporządkowane karty przedmiotów i lokalizacji; operacje zarządzania oraz zdjęcia miejsca dostępne z kontekstu. Zachowano wszystkie dotychczasowe dane i funkcje.
+
 # 0.7.7
 
 - Rzeczownik: zdjęcie dokładnego miejsca przedmiotu dla każdej lokalizacji, z ręcznie rysowaną czerwoną ramką.

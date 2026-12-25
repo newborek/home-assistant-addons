@@ -79,7 +79,8 @@ def qty(v):
 def photo(name):return send_from_directory(DATA+'/photos',name)
 @app.route('/',methods=['GET','POST'])
 def index():
- c=db();f=request.form;error='';place_files=[]; tab=request.args.get('tab','items'); lid=request.args.get('loc',type=int);iid=request.args.get('item',type=int)
+ c=db();f=request.form;error='';place_files=[]; tab=request.args.get('tab','items'); lid=request.args.get('loc',type=int);iid=request.args.get('item',type=int);kind=request.args.get('kind','')
+ if request.method=='GET' and tab=='add' and kind=='photo' and lid:return redirect('location-content/'+str(lid))
  if request.method=='POST':
   try:
    action=f['action'];c.execute('BEGIN IMMEDIATE')
@@ -144,14 +145,16 @@ def index():
    elif action=='delete':
     iid=int(f['iid']);place_files=[r[0] for r in c.execute('SELECT photo FROM rz_item_place WHERE item=?',(iid,))];c.execute('DELETE FROM loan WHERE item=?',(iid,));c.execute('DELETE FROM stock WHERE item=?',(iid,));c.execute('DELETE FROM item WHERE id=?',(iid,));log(c,'Usunięto przedmiot');iid=None
    c.commit();item_place.remove_files(place_files);return redirect('./?tab='+tab+('&loc='+str(lid) if lid else '')+('&item='+str(iid) if iid and tab=='items' else ''))
-  except (ValueError,KeyError,sqlite3.Error,AssertionError) as e:c.rollback();error=str(e)
+  except (ValueError,KeyError,sqlite3.Error,AssertionError) as e:
+   c.rollback();error=str(e)
+   if f.get('action') in ('new','location'):tab='add';kind='item' if f.get('action')=='new' else 'location'
  locs=paths(c);items=[dict(r) for r in c.execute('SELECT * FROM item ORDER BY name')];stocks=[dict(r) for r in c.execute('SELECT * FROM stock WHERE qty>0')];hist=c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 300').fetchall();cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')];tags=[r[0] for r in c.execute('SELECT name FROM tag ORDER BY name')];qrs=[dict(r) for r in c.execute('SELECT * FROM qr ORDER BY code')];loans=[dict(r) for r in c.execute('SELECT * FROM loan')];loc_content=location_content.content_records(c);item_places=item_place.records(c);c.close()
  code=request.args.get('code','').strip().upper();qrrow=next((r for r in qrs if r['code']==code),None)
  if tab=='scan' and qrrow and qrrow['loc']:return redirect('./?tab=locations&loc='+str(qrrow['loc']))
  descendants={lid};changed=True
  while changed:
   before=len(descendants);descendants.update(l['id'] for l in locs if l['parent'] in descendants and l['parent'] is not None);changed=len(descendants)!=before
- return render_template('rzeczownik.html',loc_content=loc_content,item_places=item_places,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
+ return render_template('rzeczownik.html',loc_content=loc_content,item_places=item_places,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,kind=kind,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
 import json,base64,time,urllib.request,urllib.error,threading
 from PIL import Image,ImageOps
 from zoneinfo import ZoneInfo
