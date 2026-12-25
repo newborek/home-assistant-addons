@@ -348,6 +348,24 @@ class InventoryBatchTests(unittest.TestCase):
             self.assertIn(b'rz-topnav',page.data)
             self.assertIn(b'rz_navigation.js',page.data)
 
+    def test_navigation_position_settings_on_all_views(self):
+        for uri in ('','?tab=appearance','?tab=more','bulk','batch',
+                    f'location-content/{self.a}',f'item-place/{self.i}/{self.a}'):
+            page=self.client.get(BASE+uri)
+            self.assertEqual(page.status_code,200,uri)
+            html=page.data.decode()
+            for position in ('top','bottom'):
+                self.assertIn(f'data-rz-nav-bar="{position}"',html)
+            for menu in ('rz-add-menu','rz-more-menu','rz-add-menu-bottom','rz-more-menu-bottom'):
+                self.assertEqual(html.count(f'id="{menu}"'),1)
+                self.assertIn(f'aria-controls="{menu}"',html)
+            self.assertIn('?tab=appearance',html)
+            self.assertIn('ogarkit.rzeczownik.navPosition',html)
+        settings=self.client.get(BASE+'?tab=appearance').data.decode()
+        self.assertIn('Położenie paska nawigacji',settings)
+        for pos in ('top','bottom','both'):
+            self.assertIn(f'name="rz-nav-position" value="{pos}"',settings)
+
     def test_pages_and_disabled_module(self):
         for url in ('','bulk','batch','?tab=locations&loc='+str(self.a)):
             self.assertEqual(self.client.get(BASE+url).status_code,200,url)

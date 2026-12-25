@@ -14,6 +14,7 @@
 {% elif name=='history' %}<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>
 {% elif name=='qr' %}<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/><path d="M6 6h1M17 6h1M6 17h1"/>
 {% elif name=='sparkles' %}<path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3ZM5 3v4M3 5h4M19 17v4M17 19h4"/>
+{% elif name=='layout' %}<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 8h18M3 16h18"/>
 {% elif name=='chevron' %}<path d="m9 6 6 6-6 6"/>
 {% elif name=='down' %}<path d="m6 9 6 6 6-6"/>
 {% elif name=='back' %}<path d="m12 5-7 7 7 7M5 12h14"/>
@@ -59,20 +60,27 @@
 {{choice(root~'?tab=history','history','Historia')}}
 {{choice(root~'?tab=qr','qr','Etykiety QR')}}
 {{choice(root~'?tab=ai','sparkles','Ustawienia AI')}}
+{{choice(root~'?tab=appearance','layout','Wygląd','Położenie paska nawigacji')}}
+{% endmacro %}
+{% macro nav_bar(root='./', active='items', lid=None, position='top') %}
+{% set suffix='-bottom' if position=='bottom' else '' %}
+<div class="rz-nav-sticky rz-nav-{{position}}" data-rz-nav-bar="{{position}}">
+ <nav class="rz-topnav" aria-label="Rzeczownik – pasek {{'dolny' if position=='bottom' else 'górny'}}">
+  <a class="rz-nav-link {{'is-active' if active in ['items','scan'] else ''}}" href="{{root}}?tab=items" {% if active in ['items','scan'] %}aria-current="page"{% endif %}>{{icon('search')}}<span>Szukaj</span></a>
+  <a class="rz-nav-link {{'is-active' if active=='locations' else ''}}" href="{{root}}?tab=locations" {% if active=='locations' %}aria-current="page"{% endif %}>{{icon('pin')}}<span>Lokalizacje</span></a>
+  <a class="rz-nav-link rz-add-nav {{'is-active' if active=='add' else ''}}" href="{{root}}?tab=add{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-add-menu{{suffix}}" aria-expanded="false" aria-controls="rz-add-menu{{suffix}}"><span class="rz-add-symbol">{{icon('plus')}}</span><span>Dodaj</span></a>
+  <a class="rz-nav-link {{'is-active' if active in ['more','categories','tags','history','qr','ai','appearance'] else ''}}" href="{{root}}?tab=more{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-more-menu{{suffix}}" aria-expanded="false" aria-controls="rz-more-menu{{suffix}}">{{icon('more')}}<span>Więcej</span></a>
+ </nav>
+ <section id="rz-add-menu{{suffix}}" class="rz-nav-menu" aria-label="Dodaj" hidden><div class="rz-menu-head"><b>Dodaj</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{add_choices(root,lid)}}</section>
+ <section id="rz-more-menu{{suffix}}" class="rz-nav-menu" aria-label="Więcej" hidden><div class="rz-menu-head"><b>Zarządzanie</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{more_choices(root,lid)}}</section>
+</div>
 {% endmacro %}
 {% macro header(root='./', active='items', lid=None) %}
+<script>(()=>{try{const p=localStorage.getItem('ogarkit.rzeczownik.navPosition');if(['top','bottom','both'].includes(p))document.documentElement.dataset.rzNavPosition=p}catch(e){}})();</script>
 <div class="rz-header">
  <a class="rz-home" href="{{root}}../../">{{icon('back')}} OgarKit</a>
  <h1>Rzeczownik</h1>
 </div>
-<div class="rz-nav-sticky">
- <nav class="rz-topnav" aria-label="Rzeczownik">
-  <a class="rz-nav-link {{'is-active' if active in ['items','scan'] else ''}}" href="{{root}}?tab=items" {% if active in ['items','scan'] %}aria-current="page"{% endif %}>{{icon('search')}}<span>Szukaj</span></a>
-  <a class="rz-nav-link {{'is-active' if active=='locations' else ''}}" href="{{root}}?tab=locations" {% if active=='locations' %}aria-current="page"{% endif %}>{{icon('pin')}}<span>Lokalizacje</span></a>
-  <a class="rz-nav-link rz-add-nav {{'is-active' if active=='add' else ''}}" href="{{root}}?tab=add{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-add-menu" aria-expanded="false" aria-controls="rz-add-menu"><span class="rz-add-symbol">{{icon('plus')}}</span><span>Dodaj</span></a>
-  <a class="rz-nav-link {{'is-active' if active in ['more','categories','tags','history','qr','ai'] else ''}}" href="{{root}}?tab=more{{'&loc='~lid if lid else ''}}" data-rz-menu="rz-more-menu" aria-expanded="false" aria-controls="rz-more-menu">{{icon('more')}}<span>Więcej</span></a>
- </nav>
- <section id="rz-add-menu" class="rz-nav-menu" aria-label="Dodaj" hidden><div class="rz-menu-head"><b>Dodaj</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{add_choices(root,lid)}}</section>
- <section id="rz-more-menu" class="rz-nav-menu" aria-label="Więcej" hidden><div class="rz-menu-head"><b>Zarządzanie</b><button type="button" class="rz-icon-button" data-rz-close aria-label="Zamknij menu">{{icon('x')}}</button></div>{{more_choices(root,lid)}}</section>
-</div>
+{{nav_bar(root,active,lid,'top')}}
+{{nav_bar(root,active,lid,'bottom')}}
 {% endmacro %}

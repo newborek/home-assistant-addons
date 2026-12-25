@@ -1,3 +1,8 @@
+# 0.7.9
+
+- Rzeczownik: Więcej → Wygląd pozwala wybrać pasek nawigacji u góry, na dole lub w obu miejscach.
+- Ustawienie jest zapamiętywane lokalnie w przeglądarce; domyślnie pozostaje pasek u góry. Dolne menu otwiera się w górę i uwzględnia bezpieczny obszar ekranu oraz przyciski operacji zbiorczych.
+
 # 0.7.8
 
 - Rzeczownik: nowa mobilna nawigacja u góry (Szukaj, Lokalizacje, Dodaj, Więcej), z lokalnymi ikonami i rozwijanymi menu.

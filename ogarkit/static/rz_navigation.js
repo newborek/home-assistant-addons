@@ -1,7 +1,23 @@
 (()=>{'use strict';
 const buttons=[...document.querySelectorAll('[data-rz-menu]')];
-function closeMenus(focus=false){for(const b of buttons){const open=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded','false');const p=document.getElementById(b.dataset.rzMenu);if(p)p.hidden=true;if(open&&focus)b.focus();}}
-for(const b of buttons)b.addEventListener('click',e=>{const panel=document.getElementById(b.dataset.rzMenu);if(!panel)return;e.preventDefault();const open=panel.hidden;closeMenus();if(open){panel.hidden=false;b.setAttribute('aria-expanded','true');}});
+const html=document.documentElement,positionKey='ogarkit.rzeczownik.navPosition';
+const validPosition=p=>['top','bottom','both'].includes(p);
+const bottomBar=document.querySelector('[data-rz-nav-bar=bottom]'),topBar=document.querySelector('[data-rz-nav-bar=top]');
+const positionInputs=[...document.querySelectorAll('input[name=rz-nav-position]')],positionStatus=document.getElementById('rz-position-status');
+function closeMenus(focus=false){for(const b of buttons){const open=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded','false');const p=document.getElementById(b.dataset.rzMenu);if(p){p.hidden=true;p.style.removeProperty('max-height');}if(open&&focus)b.focus();}}
+function measureBottom(){const height=bottomBar?.getBoundingClientRect().height||0;if(height>0)html.style.setProperty('--rz-bottom-space',Math.ceil(height)+'px');else html.style.removeProperty('--rz-bottom-space');}
+function fitMenu(panel,bar){if(panel.hidden||!bar)return;const rect=bar.getBoundingClientRect(),topRect=topBar?.getBoundingClientRect(),bottomRect=bottomBar?.getBoundingClientRect();const viewHeight=html.clientHeight||window.innerHeight;let available=bar===bottomBar?rect.top:Math.min(viewHeight,bottomRect?.height?bottomRect.top:viewHeight)-rect.bottom;if(bar===bottomBar&&topRect?.height&&topRect.bottom>0&&topRect.bottom<rect.top)available-=topRect.bottom;panel.style.maxHeight=Math.max(100,Math.min(510,available-8))+'px';}
+function fitOpenMenus(){measureBottom();for(const b of buttons){if(b.getAttribute('aria-expanded')==='true')fitMenu(document.getElementById(b.dataset.rzMenu),b.closest('.rz-nav-sticky'));}}
+function applyPosition(p,persist=false){p=validPosition(p)?p:'top';closeMenus();html.dataset.rzNavPosition=p;for(const input of positionInputs)input.checked=input.value===p;
+ if(persist){let saved=true;try{localStorage.setItem(positionKey,p);}catch(e){saved=false;}if(positionStatus)positionStatus.textContent=saved?'Zapisano ustawienie na tym urządzeniu.':'Zmieniono układ. Przeglądarka nie pozwala zapisać ustawienia.';}
+ measureBottom();}
+let initial=html.dataset.rzNavPosition||'top';try{const saved=localStorage.getItem(positionKey);if(validPosition(saved))initial=saved;}catch(e){}
+applyPosition(initial);
+for(const input of positionInputs)input.addEventListener('change',()=>{if(input.checked)applyPosition(input.value,true);});
+window.addEventListener('storage',e=>{if(e.key===positionKey||e.key===null)applyPosition(e.newValue);});
+window.addEventListener('resize',fitOpenMenus);
+if(window.ResizeObserver&&bottomBar)new ResizeObserver(fitOpenMenus).observe(bottomBar);
+for(const b of buttons)b.addEventListener('click',e=>{const panel=document.getElementById(b.dataset.rzMenu);if(!panel)return;e.preventDefault();const open=panel.hidden;closeMenus();if(open){panel.hidden=false;b.setAttribute('aria-expanded','true');fitMenu(panel,b.closest('.rz-nav-sticky'));}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-rz-close]')){closeMenus(true);return;}if(!e.target.closest('.rz-nav-sticky'))closeMenus();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus(true);});
 window.addEventListener('pagehide',()=>closeMenus());
