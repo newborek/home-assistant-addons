@@ -145,13 +145,13 @@ def index():
     iid=int(f['iid']);c.execute('DELETE FROM loan WHERE item=?',(iid,));c.execute('DELETE FROM stock WHERE item=?',(iid,));c.execute('DELETE FROM item WHERE id=?',(iid,));log(c,'Usunięto przedmiot');iid=None
    c.commit();return redirect('./?tab='+tab+('&loc='+str(lid) if lid else '')+('&item='+str(iid) if iid and tab=='items' else ''))
   except (ValueError,KeyError,sqlite3.Error,AssertionError) as e:c.rollback();error=str(e)
- locs=paths(c);items=[dict(r) for r in c.execute('SELECT * FROM item ORDER BY name')];stocks=[dict(r) for r in c.execute('SELECT * FROM stock WHERE qty>0')];hist=c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 300').fetchall();cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')];tags=[r[0] for r in c.execute('SELECT name FROM tag ORDER BY name')];qrs=[dict(r) for r in c.execute('SELECT * FROM qr ORDER BY code')];loans=[dict(r) for r in c.execute('SELECT * FROM loan')];c.close()
+ locs=paths(c);items=[dict(r) for r in c.execute('SELECT * FROM item ORDER BY name')];stocks=[dict(r) for r in c.execute('SELECT * FROM stock WHERE qty>0')];hist=c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 300').fetchall();cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')];tags=[r[0] for r in c.execute('SELECT name FROM tag ORDER BY name')];qrs=[dict(r) for r in c.execute('SELECT * FROM qr ORDER BY code')];loans=[dict(r) for r in c.execute('SELECT * FROM loan')];loc_content=location_content.content_records(c);c.close()
  code=request.args.get('code','').strip().upper();qrrow=next((r for r in qrs if r['code']==code),None)
  if tab=='scan' and qrrow and qrrow['loc']:return redirect('./?tab=locations&loc='+str(qrrow['loc']))
  descendants={lid};changed=True
  while changed:
   before=len(descendants);descendants.update(l['id'] for l in locs if l['parent'] in descendants and l['parent'] is not None);changed=len(descendants)!=before
- return render_template('rzeczownik.html',cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
+ return render_template('rzeczownik.html',loc_content=loc_content,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
 import json,base64,time,urllib.request,urllib.error,threading
 from PIL import Image,ImageOps
 from zoneinfo import ZoneInfo
@@ -234,7 +234,7 @@ def ai():
    data['quantity']=qty(data.get('quantity',1))
    data['tags']=list(dict.fromkeys(t.strip()[:80] for t in data.get('tags',[]) if isinstance(t,str) and t.strip()))[:8]
    if voice and data.get('location_id') not in {l['id'] for l in locs}:data['location_id']=0
-  return jsonify(data=data,tokens=tokens,matches=ai_matches(data) if search or (voice and not test) else [])
+  return jsonify(data=data,tokens=tokens,matches=ai_matches(data) if search or (voice and not test) else [], location_matches=location_content.matching_locations(data) if search else [])
  except AIError as e:return jsonify(error=str(e)),e.status
  except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
   return jsonify(error='Nie udało się przetworzyć zdjęcia lub odpowiedzi AI. Sprawdź plik i połączenie.'),400
@@ -247,4 +247,4 @@ def check_enabled():
  if not row or not row[0]:abort(404)
 
 # Register additional routes on the existing blueprint after helpers are defined.
-from . import batch
+from . import batch, location_content

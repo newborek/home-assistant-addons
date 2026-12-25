@@ -1,0 +1,18 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zawartość lokalizacji – Rzeczownik</title><link rel="stylesheet" href="../../../static/rz_batch.css">
+<style>.content-preview{display:block;width:100%;height:auto;max-height:430px;object-fit:contain;background:#8882;border-radius:8px;margin:12px 0}.content-preview[hidden]{display:none!important}.form-actions{display:flex;gap:8px;align-items:center}.form-actions>*{flex:1}.photo-file label{font-weight:500}.tag-hint{margin-top:-8px}textarea{resize:vertical}</style></head>
+<body><a class="back" href="../?tab=locations&loc={{loc.id}}">← Lokalizacja</a>
+<h1>Zdjęcie zawartości</h1><p class="muted">{{loc.path}}</p>
+{% if error %}<p role="alert" class="error">{{error}}</p>{% endif %}
+<form id="location-content-form" method="post" enctype="multipart/form-data" class="panel">
+<input type="hidden" name="action" value="save"><input type="hidden" name="revision" value="{{record.revision if record else -1}}">
+<img id="content-preview" class="content-preview" alt="Podgląd zawartości" {% if record and record.photo %}src="../location-photo/{{record.photo}}"{% else %}hidden{% endif %}>
+{% if record and record.photo %}<small>Zdjęcie: {{record.photo_at[:10]}} · {{record.photo_at[11:16]}}</small>{% endif %}
+<label>{% if record and record.photo %}Zmień zdjęcie{% else %}Dodaj zdjęcie{% endif %}<input type="file" name="photo" id="content-photo" accept="image/*"></label>
+{% if record and record.photo %}<label class="row"><input type="checkbox" name="remove_photo" value="1" id="remove-photo"> Usuń obecne zdjęcie (zachowaj opis)</label>{% endif %}
+{% if ai_enabled %}<button type="button" class="outline wide" id="describe-ai">✦ Rozpoznaj zawartość AI</button><small>Po kliknięciu wybrane lub zapisane zdjęcie zostanie wysłane do Google Gemini. AI nie tworzy stanów magazynowych.</small><p id="describe-status" class="status" role="status"></p>{% endif %}
+<label>Opis zawartości<textarea name="description" id="description" rows="5" maxlength="4000" placeholder="np. konektory FASTON, tulejki, wtyki RJ45">{{form.get('description','') if form else record.description if record else ''}}</textarea></label>
+<label>Tagi<input name="tags" id="content-tags" maxlength="1500" value="{{form.get('tags','') if form else record.tags if record else ''}}" placeholder="FASTON, RJ45, elektryka"></label><p class="tag-hint"><small>Oddziel przecinkami. Opis i tagi będą dostępne w wyszukiwarce.</small></p>
+<div class="form-actions"><a class="btn outline" href="../?tab=locations&loc={{loc.id}}">Anuluj</a><button type="submit">Zapisz</button></div>
+</form>
+{% if record %}<form method="post" onsubmit="return confirm('Usunąć zdjęcie, opis i tagi tej lokalizacji? Przedmioty pozostaną bez zmian.')"><input type="hidden" name="action" value="remove"><input type="hidden" name="revision" value="{{record.revision}}"><button type="submit" class="outline danger wide">Usuń opis fotograficzny</button></form>{% endif %}
+<script src="../../../static/rz_location_content.js"></script></body></html>

@@ -1,3 +1,8 @@
+# 0.7.6
+- Rzeczownik: jedno zdjęcie zawartości dla każdej lokalizacji, opis, tagi i data zdjęcia; opcjonalny opis z AI do ręcznego zatwierdzenia, bez dodawania przedmiotów.
+- Wyszukiwanie tekstowe, głosowe i ze zdjęcia uwzględnia opisy lokalizacji jako osobną grupę wyników. Podgląd zdjęcia po zeskanowaniu QR.
+- Miniatury przedmiotów zachowują cały kadr (object-fit: contain); powiększenie zdjęcia z karty przedmiotu i lokalizacji.
+
 # 0.7.5
 - Rzeczownik: zbiorcze przenoszenie pełnych lub częściowych stanów (transakcja SQLite), zbiorcza zmiana kategorii, tagów i udostępnienia Serwisownikowi; przenoszenie całych lokalizacji ze stałym QR.
 - Rzeczownik: zbiorcze rozpoznawanie zdjęć AI, grupy przedmiotów i korekta ramek, lokalne wycinanie reprezentatywnego zdjęcia, rozdzielanie/łączenie grup, lokalne sugestie duplikatów, zapis sesji roboczej i wspólne zatwierdzenie partii.

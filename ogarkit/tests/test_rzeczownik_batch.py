@@ -50,6 +50,83 @@ class InventoryBatchTests(unittest.TestCase):
     def request_move(self, rows, dest=None):
         return self.post('bulk',dict(action='move',dest=dest or self.b,rows=rows))
 
+    def _location_image(self, color='red'):
+        buf=io.BytesIO()
+        Image.new('RGB',(800,400),color).save(buf,format='PNG')
+        buf.seek(0)
+        return buf
+
+    def test_location_photo_and_search_without_inventory(self):
+        from modules.rzeczownik import location_content as lc
+        url=BASE+'location-content/'+str(self.a)
+        with routes.db() as c:
+            count=c.execute('SELECT COUNT(*) FROM item').fetchone()[0]
+            c.execute('INSERT INTO qr(code,loc) VALUES (?,?)',('GTJ-TEST-'+str(self.a),self.a))
+        with patch.object(lc,'generate') as fake:
+            response=self.client.post(url,data={'revision':'-1','description':'Złączki, FASTON i tulejki','tags':'FASTON, RJ45, faston','photo':(self._location_image(),'organizer.png')})
+            self.assertEqual(response.status_code,303,response.data)
+            fake.assert_not_called()
+        with routes.db() as c:
+            record=lc.content_records(c)[self.a]
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM item').fetchone()[0],count)
+            self.assertEqual(record['tags'],'FASTON, RJ45')
+        self.assertEqual(self.stock(self.i,self.a),12)
+        with Image.open(lc.PHOTOS/record['photo']) as image:
+            self.assertEqual(image.size,(800,400))
+        with self.client.get(BASE+'location-photo/'+record['photo']) as response:
+            self.assertEqual(response.status_code,200)
+        page=self.client.get(BASE+'?tab=locations&loc='+str(self.a))
+        self.assertIn(b'Zawarto',page.data)
+        self.assertIn(record['photo'].encode(),page.data)
+        scan=self.client.get(BASE+'?tab=scan&code=GTJ-TEST-'+str(self.a))
+        self.assertEqual(scan.status_code,302)
+        self.assertIn('loc='+str(self.a),scan.location)
+        search=self.client.get(BASE+'?q=FASTON')
+        self.assertIn(b'location-match',search.data)
+        self.assertIn(b'FASTON',search.data)
+        self.assertTrue(any(x['id']==self.a for x in lc.matching_locations({'name':'faston','tags':[]})))
+        self.assertEqual(self.client.post(url,data={'revision':'-1','description':'stara karta'}).status_code,400)
+        self.assertEqual(self.client.post(url,data={'revision':'0','description':'Nowy opis','tags':'FASTON'}).status_code,303)
+        with routes.db() as c:
+            updated=lc.content_records(c)[self.a]
+        self.assertEqual(updated['photo'],record['photo'])
+        self.assertEqual(updated['photo_at'],record['photo_at'])
+        self.assertEqual(self.client.post(url,data={'revision':'1','description':'Nowe zdjęcie','photo':(self._location_image('blue'),'new.png')}).status_code,303)
+        with routes.db() as c:
+            newer=lc.content_records(c)[self.a]
+        self.assertFalse((lc.PHOTOS/record['photo']).exists())
+        self.assertTrue((lc.PHOTOS/newer['photo']).exists())
+        self.assertEqual(self.client.post(url,data={'action':'remove','revision':'2'}).status_code,303)
+        self.assertFalse((lc.PHOTOS/newer['photo']).exists())
+        self.assertEqual(self.stock(self.i,self.a),12)
+
+    def test_location_ai_only_suggests_description(self):
+        from modules.rzeczownik import location_content as lc
+        url=BASE+'location-content/'+str(self.a)
+        with patch.object(lc,'generate',return_value=({'description':'Moduły i czujniki','tags':['ESP32','czujniki']},42)) as fake:
+            r=self.client.post(url+'/ai',data={'photo':(self._location_image(),'organizer.png')})
+            self.assertEqual(r.status_code,200,r.json)
+            self.assertEqual(r.json['tags'],'ESP32, czujniki')
+            self.assertEqual(fake.call_args.args[1],'location_photo')
+        with routes.db() as c:
+            self.assertNotIn(self.a,lc.content_records(c))
+        self.assertEqual(self.client.post(url,data={'revision':'-1','photo':(io.BytesIO(b'invalid'),'bad.png')}).status_code,400)
+        with routes.db() as c:
+            self.assertNotIn(self.a,lc.content_records(c))
+
+    def test_portrait_crop_not_square(self):
+        from modules.rzeczownik import batch
+        image=Image.new('RGB',(1200,1200),'white')
+        photo=batch.crop_photo(image,[100,450,900,550])
+        with Image.open(Path(routes.DATA)/'photos'/photo) as cropped:
+            self.assertGreater(cropped.height,cropped.width*5)
+        with routes.db() as c:
+            c.execute('UPDATE item SET photo=? WHERE id=?',(photo,self.i))
+        html=self.client.get(BASE+'?item='+str(self.i)).data.decode()
+        self.assertIn('object-fit:contain',html)
+        self.assertNotIn('object-fit:cover',html)
+        self.assertIn('data-view-photo',html)
+
     def test_move_partial_full_and_loan(self):
         rows=[dict(item=self.i,src=self.a,qty=3),dict(item=self.j,src=self.a,qty=5)]
         r=self.request_move(rows)

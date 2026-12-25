@@ -46,7 +46,7 @@ def stats(module=None):
  day,month=dates()
  with connection() as c:
   c.row_factory=__import__('sqlite3').Row
-  result=dict(c.execute("""SELECT COUNT(CASE WHEN day=? THEN 1 END) calls,COUNT(*) monthly_calls,COALESCE(SUM(CASE WHEN day=? THEN tokens END),0) daily_tokens,COALESCE(SUM(tokens),0) monthly_tokens,COUNT(CASE WHEN day=? AND kind IN ('photo','search','batch_photo') AND success=1 THEN 1 END) photos,COUNT(CASE WHEN kind IN ('photo','search','batch_photo') AND success=1 THEN 1 END) monthly_photos,COUNT(CASE WHEN success=0 THEN 1 END) failures FROM ai_requests WHERE month=? AND (? IS NULL OR module=?)""",(day,day,day,month,module,module)).fetchone())
+  result=dict(c.execute("""SELECT COUNT(CASE WHEN day=? THEN 1 END) calls,COUNT(*) monthly_calls,COALESCE(SUM(CASE WHEN day=? THEN tokens END),0) daily_tokens,COALESCE(SUM(tokens),0) monthly_tokens,COUNT(CASE WHEN day=? AND kind IN ('photo','search','batch_photo','location_photo') AND success=1 THEN 1 END) photos,COUNT(CASE WHEN kind IN ('photo','search','batch_photo','location_photo') AND success=1 THEN 1 END) monthly_photos,COUNT(CASE WHEN success=0 THEN 1 END) failures FROM ai_requests WHERE month=? AND (? IS NULL OR module=?)""",(day,day,day,month,module,module)).fetchone())
   result['modules']=[dict(x) for x in c.execute('SELECT module,COUNT(*) calls,COALESCE(SUM(tokens),0) tokens FROM ai_requests WHERE month=? GROUP BY module',(month,))]
   result['errors']=[dict(x) for x in c.execute("SELECT day,module,kind,error FROM ai_requests WHERE error<>'' ORDER BY id DESC LIMIT 10")]
  return result
