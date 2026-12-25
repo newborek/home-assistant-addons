@@ -132,3 +132,33 @@ html[data-rz-nav-position=bottom],html[data-rz-nav-position=both]{scroll-padding
 .rz-appearance-note{color:var(--rz-muted);font-size:13px;margin:10px 0}
 .rz-appearance-status{font-size:13px;color:var(--rz-green-ink);min-height:1.4em}
 @media(max-width:420px){.rz-nav-bottom{padding-left:12px;padding-right:12px}.rz-nav-bottom .rz-nav-menu{left:12px;right:12px}}
+
+/* Location appearance, icon picker and fast add. */
+.rz-location-pictogram{display:grid;place-items:center}
+.rz-modern .rz-thumb img.rz-location-thumbnail{display:none}
+html[data-rz-location-view=photos] .rz-has-location-photo .rz-location-pictogram{display:none}
+html[data-rz-location-view=photos] .rz-modern .rz-thumb.rz-has-location-photo img.rz-location-thumbnail{display:block}
+.rz-icon-picker{margin:12px 0;padding:10px;border:1px solid var(--rz-line);border-radius:10px;min-width:0}
+.rz-icon-picker legend{font-weight:600;padding:0 6px}
+.rz-icon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:7px}
+.rz-icon-option{margin:0!important;cursor:pointer;position:relative;min-width:0}
+.rz-icon-option input{position:absolute;opacity:0;width:1px!important;height:1px!important}
+.rz-icon-option span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:77px;padding:7px 3px;border:1px solid var(--rz-line);border-radius:9px;text-align:center}
+.rz-icon-option small{font-size:11px;overflow-wrap:anywhere;line-height:1.2}
+.rz-icon-option .rz-icon{width:26px;height:26px;color:var(--rz-green-ink)}
+.rz-icon-option input:checked+span{background:var(--rz-soft);border:2px solid var(--rz-green)}
+.rz-icon-option input:focus-visible+span{outline:2px solid var(--rz-green);outline-offset:2px}
+.rz-preferred-add:not([hidden]){padding-bottom:7px;border-bottom:1px solid var(--rz-line);margin-bottom:6px}
+.rz-preferred-choice:not([hidden]){background:var(--rz-soft);border-radius:10px}
+.rz-preferred-star{color:var(--rz-green-ink);flex:none}
+.rz-camera-panel{margin:10px 0;padding:10px;border:1px solid var(--rz-line);border-radius:10px;background:var(--rz-surface)}
+.rz-camera-panel video,.rz-modern img.rz-capture-preview{width:100%;height:auto;max-height:420px;object-fit:contain;display:block;float:none;margin:0 auto 8px;border-radius:8px;background:#111}
+.rz-camera-panel [hidden],.rz-modern img.rz-capture-preview[hidden],.rz-preferred-add[hidden],.rz-preferred-choice[hidden]{display:none!important}
+.rz-camera-status{font-size:14px;color:var(--rz-muted);margin:8px 0}
+.rz-camera-panel .row{flex-wrap:wrap;gap:8px}
+.rz-native-camera{font-size:14px;margin-top:12px}
+.rz-duplicate-candidate{display:flex;flex-direction:column;gap:5px;border:1px solid var(--rz-line);background:var(--rz-surface);margin:8px 0;padding:10px;border-radius:10px}
+.rz-duplicate-selected,.rz-duplicate-status{border:2px solid var(--rz-green);background:var(--rz-soft)}
+.rz-added-panel{background:var(--rz-soft);border:1px solid var(--rz-green);margin:8px 0 16px}
+.rz-added-panel .rz-row{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.rz-added-panel .btn{margin-top:7px}

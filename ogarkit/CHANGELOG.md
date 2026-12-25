@@ -1,3 +1,11 @@
+# 0.7.10
+
+- Rzeczownik: automatyczne uruchamianie aparatu przy skanowaniu QR oraz dodawaniu ze zdjęcia AI, z ręcznym uruchomieniem lub wyborem zdjęcia w razie braku dostępu.
+- Preferowana metoda dodawania jako dodatkowy skrót nad dotychczasowym menu. Ostatnia lokalizacja oraz przycisk „Dodaj kolejny” z zachowaniem metody i lokalizacji.
+- Rozpoznawanie AI podpowiada podobne istniejące przedmioty (także ze stanem zerowym); użytkownik decyduje, czy dodać zapas, czy utworzyć nowy przedmiot.
+- Wybór ikony lokalizacji z rozszerzonej siatki oraz ikon lub miniaturek w widoku listy.
+- Przywracanie wyszukiwania, filtrów i przewinięcia po powrocie z karty. Duplikowanie danych przedmiotu bez zapasu i zdjęć.
+
 # 0.7.9
 
 - Rzeczownik: Więcej → Wygląd pozwala wybrać pasek nawigacji u góry, na dole lub w obu miejscach.

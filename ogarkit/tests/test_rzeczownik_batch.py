@@ -366,6 +366,64 @@ class InventoryBatchTests(unittest.TestCase):
         for pos in ('top','bottom','both'):
             self.assertIn(f'name="rz-nav-position" value="{pos}"',settings)
 
+    def test_fast_add_and_explicit_duplicate(self):
+        from urllib.parse import parse_qs, urlparse
+        with routes.db() as c:
+            c.execute("UPDATE item SET photo='original.jpg',note='Original' WHERE id=?",(self.i,))
+        form=dict(action='new',name='Mufa nowa',qty='3',unit='szt.',dest=self.b,add_method='photo')
+        response=self.client.post(BASE+'?tab=add&kind=item&loc='+str(self.a),data=form)
+        self.assertEqual(response.status_code,302)
+        params=parse_qs(urlparse(response.location).query)
+        self.assertEqual(params['method'],['photo'])
+        self.assertEqual(params['added_loc'],[str(self.b)])
+        self.assertEqual(params['return_loc'],[str(self.a)])
+        self.assertIn(b'Dodaj kolejny',self.client.get(urljoin(BASE,response.location)).data)
+        fresh=int(params['item'][0])
+        self.assertEqual(self.stock(fresh,self.b),3)
+        response=self.client.post(BASE+'?tab=add&kind=item',data=dict(form,duplicate_item=self.i,qty=4))
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(self.stock(self.i,self.b),6)
+        with routes.db() as c:
+            row=c.execute('SELECT name,note,photo FROM item WHERE id=?',(self.i,)).fetchone()
+            self.assertEqual(tuple(row),('Mufa','Original','original.jpg'))
+            self.assertEqual(c.execute('SELECT count(*) FROM item').fetchone()[0],3)
+        response=self.client.post(BASE+'?tab=add&kind=item',data=dict(form,duplicate_item=self.i,unit='kg'))
+        self.assertEqual(response.status_code,200)
+        self.assertIn('Jednostka musi odpowiadać'.encode(),response.data)
+        self.assertEqual(self.stock(self.i,self.b),6)
+        page=self.client.get(BASE+'?tab=add&kind=item&copy='+str(self.i))
+        self.assertEqual(page.status_code,200)
+        self.assertIn(b'value="Mufa"',page.data)
+        self.assertIn(b'Original',page.data)
+        self.assertNotIn(b'original.jpg',page.data)
+        self.assertIn(b'Duplikuj przedmiot',page.data)
+        self.assertIn(b'value="1" required',page.data)
+        self.assertIn(b'data-og-entry-mode="manual"',page.data)
+
+    def test_ai_add_matches_empty_stock(self):
+        with routes.db() as c:
+            c.execute('DELETE FROM stock WHERE item=?',(self.i,))
+        fake={'name':'Mufa','unit':'szt.','category':'Hydraulika','tags':['ppr'],'quantity':2,'location_id':0}
+        with patch.object(routes,'ai_config',return_value={'ai_enabled':True,'gemini_api_key':'test'}), patch.object(routes,'generate',return_value=(fake,15)):
+            r=self.client.post(BASE+'ai',data={'voice':'1','text':'Mufa PPR'})
+            self.assertEqual(r.status_code,200,r.json)
+            match=next(m for m in r.json['matches'] if m['id']==self.i)
+            self.assertEqual(match['locations'],[])
+            r=self.client.post(BASE+'ai',data={'voice':'1','text':'Mufa PPR','search':'1'})
+            self.assertEqual(r.status_code,200,r.json)
+            self.assertFalse(any(m['id']==self.i for m in r.json['matches']))
+
+    def test_location_icons_and_add_settings(self):
+        page=self.client.get(BASE+'?tab=add&kind=location')
+        for icon in ('box','house','organizer','drawer','toolbox','rack'):
+            self.assertIn(('value="'+icon+'"').encode(),page.data)
+        response=self.client.post(BASE+'?tab=add&kind=location',data={'action':'location','newloc':'Organizer 012','icon':'organizer','parent':self.a})
+        self.assertEqual(response.status_code,302)
+        with routes.db() as c:
+            self.assertEqual(c.execute("SELECT icon FROM loc WHERE name='Organizer 012'").fetchone()[0],'organizer')
+        self.assertIn(b'name="rz-location-view"',self.client.get(BASE+'?tab=appearance').data)
+        self.assertIn(b'name="rz-preferred-add"',self.client.get(BASE+'?tab=add-settings').data)
+
     def test_pages_and_disabled_module(self):
         for url in ('','bulk','batch','?tab=locations&loc='+str(self.a)):
             self.assertEqual(self.client.get(BASE+url).status_code,200,url)

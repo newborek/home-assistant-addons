@@ -23,6 +23,23 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus(true);});
 window.addEventListener('pagehide',()=>closeMenus());
 document.querySelectorAll('[data-rz-toggle]').forEach(b=>b.addEventListener('click',()=>{const p=document.getElementById(b.dataset.rzToggle);if(!p)return;p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));}));
 document.querySelectorAll('[data-rz-manage]').forEach(b=>b.addEventListener('click',()=>{const p=document.getElementById(b.dataset.rzManage);if(!p)return;p.open=true;p.scrollIntoView({block:'start',behavior:'smooth'});p.querySelector('summary')?.focus({preventScroll:true});}));
+// Settings are shared by all Rzeczownik views on this browser.
+function setupPreference(key,inputName,statusId,values,apply){
+ const inputs=[...document.querySelectorAll('input[name="'+inputName+'"]')],status=document.getElementById(statusId);
+ function update(value,persist=false){
+  if(!values.includes(value))value=values[0];apply(value);
+  for(const input of inputs)input.checked=input.value===value;
+  if(persist){let saved=true;try{localStorage.setItem(key,value)}catch(e){saved=false}if(status)status.textContent=saved?'Zapisano ustawienie na tym urządzeniu.':'Zmieniono ustawienie, ale przeglądarka nie pozwala go zapisać.';fitOpenMenus()}
+ }
+ let value;try{value=localStorage.getItem(key)}catch(e){}update(value);
+ for(const input of inputs)input.addEventListener('change',()=>{if(input.checked)update(input.value,true)});
+ window.addEventListener('storage',e=>{if(e.key===key||e.key===null)update(e.newValue)});
+}
+setupPreference('ogarkit.rzeczownik.locationView','rz-location-view','rz-location-view-status',['icons','photos'],v=>{html.dataset.rzLocationView=v});
+setupPreference('ogarkit.rzeczownik.preferredAdd','rz-preferred-add','rz-preferred-status',['none','photo','manual','voice','batch'],v=>{
+ document.querySelectorAll('[data-rz-preferred-group]').forEach(e=>e.hidden=v==='none');
+ document.querySelectorAll('[data-rz-preferred]').forEach(e=>e.hidden=e.dataset.rzPreferred!==v);
+});
 const main=document.getElementById('inventory-search');
 if(!main)return;
 const select=document.getElementById('rz-select'),all=document.getElementById('rz-select-all'),toolbar=document.getElementById('rz-select-tools'),bar=document.getElementById('rz-selection-bar'),next=document.getElementById('rz-selected-next'),count=document.getElementById('rz-selection-count');

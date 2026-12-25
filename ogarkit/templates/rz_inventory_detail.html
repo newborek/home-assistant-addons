@@ -1,5 +1,7 @@
-<a class="rz-page-back" href="./?tab=items">{{icon('back')}} Przedmioty</a>
+<a class="rz-page-back" href="./?tab=items&restore=1">{{icon('back')}} Przedmioty</a>
 {% for i in items if i.id==iid %}
+{% if added %}<section class="panel rz-added-panel" data-rz-added-location="{{added.id}}"><div class="rz-row"><b>{{icon('check')}} Zapisano przedmiot</b><small>{{added.path}}</small></div><a class="btn wide" href="./?tab=add&kind=item&mode={{added_method}}&loc={{added.id}}">{{icon('camera' if added_method=='photo' else 'mic' if added_method=='voice' else 'plus')}} Dodaj kolejny{% if added_method=='photo' %} ze zdjęcia{% endif %}</a><a class="btn outline wide" href="./?{% if return_loc %}tab=locations&loc={{return_loc}}{% else %}tab=items{% endif %}">Zakończ dodawanie</a></section>{% endif %}
+
 <div class="item-head">
  {% if i.photo %}<a class="photo-link" data-view-photo href="photo/{{i.photo}}" aria-label="Powiększ zdjęcie przedmiotu"><img src="photo/{{i.photo}}" alt="{{i.name}}"></a>{% else %}<span class="fallback-icon">{{item_icon(i)}}</span>{% endif %}
  <div><h2>{{i.name}}</h2><small>{{i.category}}</small><p><b>Łącznie: {{'%g'|format(stocks|selectattr('item','equalto',i.id)|sum(attribute='qty'))}} {{i.unit}}</b></p></div>
@@ -22,6 +24,8 @@
 {% if not (stocks|selectattr('item','equalto',i.id)|list) %}<p class="rz-empty">Brak zapasu w lokalizacjach.</p>{% endif %}
 <details class="rz-fold rz-item-manage" id="rz-item-manage" {% if error %}open{% endif %} style="scroll-margin-top:90px">
  <summary>{{icon('more')}} Zarządzaj przedmiotem {{icon('chevron','rz-chevron')}}</summary>
+ {{choice('./?tab=add&kind=item&mode=manual&copy='~i.id,'copy','Duplikuj przedmiot','Skopiuj dane, bez zapasu i zdjęć')}}
+
  {% for action, title, ico in [('increase','Dodaj zapas','plus'),('decrease','Rozchód','minus'),('move','Przenieś','move')] %}
  {% if action=='increase' or stocks|selectattr('item','equalto',i.id)|list %}<details class="rz-fold" {% if error and form.get('action')==action %}open{% endif %}><summary>{{icon(ico)}} {{title}}{{icon('chevron','rz-chevron')}}</summary>{{operation(i,action)}}</details>{% endif %}
  {% endfor %}

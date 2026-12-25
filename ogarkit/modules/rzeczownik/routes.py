@@ -1,5 +1,6 @@
 import os,sqlite3,uuid,re,io
 from datetime import datetime
+from urllib.parse import urlencode
 import qrcode
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
@@ -9,7 +10,18 @@ from flask import Blueprint, render_template
 from core.database import DB
 app=Blueprint('rzeczownik',__name__)
 DATA=os.path.join(os.path.dirname(DB),'rzeczownik'); os.makedirs(DATA+'/photos',exist_ok=True)
-ICONS={'house':'⌂','garage':'▤','attic':'△','fire':'♨','loan':'♧','box':'□','shelf':'▥','folder':'▱','person':'♙','car':'▰','tools':'⚒'}
+LOCATION_ICONS={
+ 'house':('⌂','Dom'),'garage':('▤','Garaż'),'attic':('△','Strych'),'fire':('♨','Kotłownia'),
+ 'loan':('♧','Pożyczone'),'box':('□','Pudełko'),'shelf':('▥','Regał'),'folder':('▱','Inna'),
+ 'person':('♙','Osoba'),'car':('▰','Samochód'),'tools':('⚒','Warsztat'),
+ 'organizer':('▦','Organizer'),'drawer':('▤','Szuflada'),'case':('▣','Walizka'),
+ 'rack':('▥','Szafa rack'),'warehouse':('⌂','Magazyn'),'fridge':('▯','Lodówka'),
+ 'container':('▢','Pojemnik'),'cabinet':('▥','Szafka'),'bag':('▧','Torba'),
+ 'toolbox':('▣','Skrzynka narzędziowa'),'desk':('▔','Biurko'),'room':('⌂','Pokój'),
+ 'outdoor':('♧','Ogród'),'basket':('▧','Kosz'),'backpack':('▣','Plecak'),
+}
+ICONS={k:v[0] for k,v in LOCATION_ICONS.items()}
+def add_mode(v):return v if v in ('manual','photo','voice') else 'manual'
 def db():
  c=sqlite3.connect(DB,timeout=15);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');return c
 with db() as c:
@@ -79,8 +91,8 @@ def qty(v):
 def photo(name):return send_from_directory(DATA+'/photos',name)
 @app.route('/',methods=['GET','POST'])
 def index():
- c=db();f=request.form;error='';place_files=[]; tab=request.args.get('tab','items'); lid=request.args.get('loc',type=int);iid=request.args.get('item',type=int);kind=request.args.get('kind','')
- if request.method=='GET' and tab=='add' and kind=='photo' and lid:return redirect('location-content/'+str(lid))
+ c=db();f=request.form;error='';place_files=[]; tab=request.args.get('tab','items'); lid=request.args.get('loc',type=int);iid=request.args.get('item',type=int);kind=request.args.get('kind','');entry_mode=request.args.get('mode','');copy_id=request.args.get('copy',type=int);added_loc=None
+ if request.method=='GET' and tab=='add' and kind=='photo' and lid:c.close();return redirect('location-content/'+str(lid))
  if request.method=='POST':
   try:
    action=f['action'];c.execute('BEGIN IMMEDIATE')
@@ -106,6 +118,13 @@ def index():
      if op=='rename':c.execute('INSERT OR IGNORE INTO '+action+' VALUES (?)',(name,))
     tab='categories' if action=='category' else 'tags'
    elif action=='location':addloc(c,f);log(c,'Dodano lokalizację '+f['newloc']);tab='locations'
+   elif action=='new' and f.get('duplicate_item'):
+    iid=int(f['duplicate_item']);existing=c.execute('SELECT name,unit FROM item WHERE id=?',(iid,)).fetchone()
+    if not existing:raise ValueError('Wybrany przedmiot już nie istnieje')
+    if f.get('unit','szt.')!=existing['unit']:raise ValueError('Jednostka musi odpowiadać istniejącemu przedmiotowi: '+str(existing['unit']))
+    dest=addloc(c,f) if f['dest']=='new' else int(f['dest']);n=qty(f['qty'])
+    c.execute('INSERT INTO stock VALUES (?,?,?) ON CONFLICT(item,loc) DO UPDATE SET qty=qty+excluded.qty',(iid,dest,n))
+    recordloan(c,iid,0,dest,n);log(c,f'Dodano zapas: {existing["name"]} {n:g} {existing["unit"]}');added_loc=dest;tab='items'
    elif action in ('new','edit'):
     name=f['name'].strip()
     if not name:raise ValueError('Podaj nazwę')
@@ -122,7 +141,7 @@ def index():
     for t in split_tags(f.get('tags')):c.execute('INSERT OR IGNORE INTO tag VALUES (?)',(t,))
     values=(name,f.get('category',''),f.get('unit','szt.'),f.get('tags',''),f.get('note',''))
     if action=='new':
-     dest=addloc(c,f) if f['dest']=='new' else int(f['dest']);n=qty(f['qty']);iid=c.execute('INSERT INTO item(name,category,unit,tags,note,photo) VALUES (?,?,?,?,?,?)',values+(p,)).lastrowid;c.execute('INSERT INTO stock VALUES (?,?,?)',(iid,dest,n));log(c,'Dodano '+name);recordloan(c,iid,0,dest,n)
+     dest=addloc(c,f) if f['dest']=='new' else int(f['dest']);n=qty(f['qty']);iid=c.execute('INSERT INTO item(name,category,unit,tags,note,photo) VALUES (?,?,?,?,?,?)',values+(p,)).lastrowid;c.execute('INSERT INTO stock VALUES (?,?,?)',(iid,dest,n));log(c,'Dodano '+name);recordloan(c,iid,0,dest,n);added_loc=dest
     else:
      iid=int(f['iid']);c.execute('UPDATE item SET name=?,category=?,unit=?,tags=?,note=?,photo=COALESCE(?,photo) WHERE id=?',values+(p,iid));log(c,'Edycja '+name)
     c.execute('UPDATE item SET service_shared=? WHERE id=?',(int(bool(f.get('service_shared'))),iid))
@@ -144,17 +163,29 @@ def index():
     c.execute('UPDATE loc SET name=?,parent=?,icon=? WHERE id=?',(f['newloc'].strip(),parent,f['icon'],lid));log(c,'Zmieniono lokalizację '+f['newloc']);tab='locations'
    elif action=='delete':
     iid=int(f['iid']);place_files=[r[0] for r in c.execute('SELECT photo FROM rz_item_place WHERE item=?',(iid,))];c.execute('DELETE FROM loan WHERE item=?',(iid,));c.execute('DELETE FROM stock WHERE item=?',(iid,));c.execute('DELETE FROM item WHERE id=?',(iid,));log(c,'Usunięto przedmiot');iid=None
-   c.commit();item_place.remove_files(place_files);return redirect('./?tab='+tab+('&loc='+str(lid) if lid else '')+('&item='+str(iid) if iid and tab=='items' else ''))
+   c.commit();item_place.remove_files(place_files)
+   if added_loc is not None:return redirect('./?'+urlencode({'tab':'items','item':iid,'added_loc':added_loc,'method':add_mode(f.get('add_method')),'return_loc':lid or ''}))
+   return redirect('./?tab='+tab+('&loc='+str(lid) if lid else '')+('&item='+str(iid) if iid and tab=='items' else ''))
   except (ValueError,KeyError,sqlite3.Error,AssertionError) as e:
    c.rollback();error=str(e)
-   if f.get('action') in ('new','location'):tab='add';kind='item' if f.get('action')=='new' else 'location'
+   if f.get('action') in ('new','location'):tab='add';kind='item' if f.get('action')=='new' else 'location';entry_mode=add_mode(f.get('add_method'))
  locs=paths(c);items=[dict(r) for r in c.execute('SELECT * FROM item ORDER BY name')];stocks=[dict(r) for r in c.execute('SELECT * FROM stock WHERE qty>0')];hist=c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 300').fetchall();cats=[r[0] for r in c.execute('SELECT name FROM category ORDER BY name')];tags=[r[0] for r in c.execute('SELECT name FROM tag ORDER BY name')];qrs=[dict(r) for r in c.execute('SELECT * FROM qr ORDER BY code')];loans=[dict(r) for r in c.execute('SELECT * FROM loan')];loc_content=location_content.content_records(c);item_places=item_place.records(c);c.close()
  code=request.args.get('code','').strip().upper();qrrow=next((r for r in qrs if r['code']==code),None)
  if tab=='scan' and qrrow and qrrow['loc']:return redirect('./?tab=locations&loc='+str(qrrow['loc']))
  descendants={lid};changed=True
  while changed:
   before=len(descendants);descendants.update(l['id'] for l in locs if l['parent'] in descendants and l['parent'] is not None);changed=len(descendants)!=before
- return render_template('rzeczownik.html',loc_content=loc_content,item_places=item_places,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,kind=kind,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
+ copied=next((x for x in items if x['id']==copy_id),None) if tab=='add' and kind=='item' and not error else None
+ if copied:
+  entry_mode='manual'
+  if not lid:
+   copy_locs=[r['loc'] for r in stocks if r['item']==copy_id]
+   if len(copy_locs)==1:lid=copy_locs[0]
+ saved_location=request.args.get('added_loc',type=int)
+ added=next((l for l in locs if l['id']==saved_location),None) if tab=='items' and iid and any(x['item']==iid and x['loc']==saved_location for x in stocks) else None
+ return_loc=request.args.get('return_loc',type=int)
+ if not any(l['id']==return_loc for l in locs):return_loc=None
+ return render_template('rzeczownik.html',copied=copied,entry_mode=entry_mode if entry_mode in ('manual','photo','voice') else '',added=added,added_method=add_mode(request.args.get('method')),return_loc=return_loc,icon_labels={k:v[1] for k,v in LOCATION_ICONS.items()},loc_content=loc_content,item_places=item_places,cats=cats,tags=tags,qrs=qrs,loans=loans,code=code,qrrow=qrrow,descendants=descendants,locs=locs,items=items,stocks=stocks,hist=hist,icons=ICONS,tab=tab,kind=kind,lid=lid,iid=iid,error=error,form=f if error else {},ai_enabled=bool(ai_config().get('ai_enabled')),ai_model=ai_config().get('gemini_model','gemini-3.1-flash-lite'),ai_limit=ai_config().get('ai_daily_limit',450),ai_usage=ai_stats())
 import json,base64,time,urllib.request,urllib.error,threading
 from PIL import Image,ImageOps
 from zoneinfo import ZoneInfo
@@ -169,7 +200,7 @@ def words(value):
 def similarity(q,t):
  if not q or not t:return 0
  return sum(max((1 if x==y else .85 if min(len(x),len(y))>=4 and (x.startswith(y) or y.startswith(x)) else .7 if min(len(x),len(y))>=5 and SequenceMatcher(None,x,y).ratio()>=.8 else 0 for y in t),default=0) for x in q)/len(q)
-def ai_matches(data):
+def ai_matches(data,include_empty=False):
  name=words(data.get('name'));tags=words(' '.join(str(t) for t in data.get('tags',[]) if isinstance(t,str)));brand=words(str(data.get('manufacturer',''))+' '+str(data.get('model','')));cat=words(data.get('category'));desc=words(data.get('description'))
  with db() as c:
   locs={l['id']:l['path'] for l in paths(c)}
@@ -178,7 +209,7 @@ def ai_matches(data):
    stocks.setdefault(s['item'],[]).append({'path':locs.get(s['loc'],'?'),'qty':s['qty']})
   results=[]
   for i in c.execute('SELECT * FROM item'):
-   if i['id'] not in stocks:continue
+   if not include_empty and i['id'] not in stocks:continue
    n=words(i['name']);t=words(i['tags']);note=words(i['note']);category=words(i['category'])
    ns=max(similarity(name,n),.75*similarity(name,t),.65*similarity(tags,n))
    ts=max(similarity(tags,t),.8*similarity(tags,n),.8*similarity(name,t))
@@ -186,7 +217,7 @@ def ai_matches(data):
    if max(ns,ts,bs,ds)<.25:continue
    score=round(35*ns+30*ts+20*bs+10*cs+5*ds)
    if score<8:continue
-   results.append({'id':i['id'],'name':i['name'],'category':i['category'],'photo':i['photo'],'unit':i['unit'],'locations':stocks[i['id']],'score':score})
+   results.append({'id':i['id'],'name':i['name'],'category':i['category'],'photo':i['photo'],'unit':i['unit'],'locations':stocks.get(i['id'],[]),'score':score})
  return sorted(results,key=lambda x:(-x['score'],x['name'].casefold()))[:30]
 from core.ai import config as ai_config, stats as shared_stats, generate, AIError
 from pathlib import Path
@@ -237,7 +268,7 @@ def ai():
    data['quantity']=qty(data.get('quantity',1))
    data['tags']=list(dict.fromkeys(t.strip()[:80] for t in data.get('tags',[]) if isinstance(t,str) and t.strip()))[:8]
    if voice and data.get('location_id') not in {l['id'] for l in locs}:data['location_id']=0
-  return jsonify(data=data,tokens=tokens,matches=ai_matches(data) if search or (voice and not test) else [], location_matches=location_content.matching_locations(data) if search else [])
+  return jsonify(data=data,tokens=tokens,matches=ai_matches(data,include_empty=not search) if not test else [], location_matches=location_content.matching_locations(data) if search else [])
  except AIError as e:return jsonify(error=str(e)),e.status
  except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
   return jsonify(error='Nie udało się przetworzyć zdjęcia lub odpowiedzi AI. Sprawdź plik i połączenie.'),400

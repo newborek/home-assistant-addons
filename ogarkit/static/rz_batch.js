@@ -3,7 +3,8 @@ const $=id=>document.getElementById(id);
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;if(cls)node.className=cls;return node;}
 function status(txt,error=false){$('status').textContent=txt;$('status').className='status '+(error?'error':'ok');}
 async function request(url,body){const opts={method:'POST',body};if(!(body instanceof FormData)){opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body);}const r=await fetch(url,opts);let j;try{j=await r.json();}catch(e){throw Error('Nieprawidłowa odpowiedź serwera (HTTP '+r.status+')');}if(!r.ok)throw Error(j.error||'Błąd serwera');return j;}
-const form=$('analyze-form');
+const form=$('analyze-form'),lastKey='ogarkit.rzeczownik.lastAddLocation';
+if(form?.elements.loc&&!form.elements.loc.value){try{const last=localStorage.getItem(lastKey);if(last&&[...form.elements.loc.options].some(o=>o.value===last))form.elements.loc.value=last}catch(e){}}
 if(form)form.onsubmit=async e=>{e.preventDefault();$('analyze').disabled=true;status('Rozpoznawanie zdjęcia…');try{const j=await request('batch/analyze',new FormData(form));location.href='?session='+encodeURIComponent(j.session)+(j.invalid?'&invalid='+j.invalid:'');}catch(e){status(e.message,true);$('analyze').disabled=false;}};
 if(!$('data'))return;
 const data=JSON.parse($('data').textContent), sid=data.session.id, draft=data.session.draft;
@@ -73,7 +74,7 @@ function crop(b){const img=$('source-photo');if(!img.complete||!img.naturalWidth
  $('suggest').onclick=async()=>{sync();const r=current(),button=$('suggest');button.disabled=true;$('suggestions').replaceChildren();try{const j=await request('batch/suggestions',r);if(current()!==r)return;
  if(!j.matches.length)$('suggestions').append(el('p','Brak podobnych przedmiotów na stanie. Możesz wybrać istniejący z listy.'));
  for(const m of j.matches){const b=el('button',m.name+' · '+m.score+' pkt · '+m.locations.map(l=>l.path+' ('+l.qty+' '+m.unit+')').join(', '),'outline wide');b.onclick=()=>{$('existing').value=String(m.id);sync();$('new-fields').hidden=true;list();};$('suggestions').append(b);}}catch(e){status(e.message,true);}finally{button.disabled=false;}};
- $('commit').onclick=async()=>{if(busy)return;sync();if(draft.some(r=>r.state==='pending')||!draft.some(r=>r.state==='ok')){status('Najpierw sprawdź wszystkie pozycje.',true);return;}if(!confirm('Zapisać wszystkie zatwierdzone pozycje do magazynu?'))return;if(!await save())return;setBusy(true);try{await request('batch/commit/'+sid,{revision});dirty=false;location.reload();}catch(e){status(e.message,true);setBusy(false);}};
+ $('commit').onclick=async()=>{if(busy)return;sync();if(draft.some(r=>r.state==='pending')||!draft.some(r=>r.state==='ok')){status('Najpierw sprawdź wszystkie pozycje.',true);return;}if(!confirm('Zapisać wszystkie zatwierdzone pozycje do magazynu?'))return;if(!await save())return;setBusy(true);try{await request('batch/commit/'+sid,{revision});const locations=[...new Set(draft.filter(r=>r.state==='ok').map(r=>r.loc))];if(locations.length===1&&locations[0]){try{localStorage.setItem(lastKey,String(locations[0]))}catch(e){}}dirty=false;location.reload();}catch(e){status(e.message,true);setBusy(false);}};
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
  show();
 })();
