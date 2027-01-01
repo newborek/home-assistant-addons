@@ -1,3 +1,8 @@
+# 0.7.12
+
+- Serwisownik: szablon odwróconej osmozy z wyborem liczby filtrów wstępnych i liniowych (0–12 każdego rodzaju), opcjonalnym zbiornikiem oraz datą ostatniego serwisu.
+- Dodawanie nowego urządzenia lub uzupełnianie czynności istniejącej osmozy bez nadpisywania interwałów, historii i części. Każdy filtr ma osobną czynność; dodatkowo przeglądy, pomiary TDS i ocena membrany.
+
 # 0.7.11
 
 - Rzeczownik: zastąpiono systemową listę podpowiedzi tagów własną, przewijaną listą z nieprzezroczystym tłem, wyszukiwaniem oraz wyborem i odznaczaniem tagów. Działa w jasnym i ciemnym motywie podczas tworzenia i edycji przedmiotów.

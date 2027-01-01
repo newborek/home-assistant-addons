@@ -3,6 +3,7 @@ from flask import Flask, request, redirect, render_template_string, abort
 from waitress import serve
 from flask import Blueprint
 from core.database import DB
+from . import ro_template
 app=Blueprint('serwisownik',__name__)
 
 def ingress_root():
@@ -19,6 +20,8 @@ def db():
  c=sqlite3.connect(DB,timeout=15); c.row_factory=sqlite3.Row; c.execute('PRAGMA foreign_keys=ON'); return c
 with db() as c:
  c.executescript('''CREATE TABLE IF NOT EXISTS svc_device(id INTEGER PRIMARY KEY,name TEXT NOT NULL,unit TEXT NOT NULL DEFAULT '',reading REAL); CREATE TABLE IF NOT EXISTS svc_task(id INTEGER PRIMARY KEY,device INTEGER REFERENCES svc_device(id) ON DELETE CASCADE,name TEXT NOT NULL,months INTEGER DEFAULT 0,days INTEGER DEFAULT 0,usage REAL DEFAULT 0,last TEXT,baseline REAL,part TEXT,notes TEXT); CREATE TABLE IF NOT EXISTS svc_history(id INTEGER PRIMARY KEY,task INTEGER REFERENCES svc_task(id) ON DELETE CASCADE,date TEXT,reading REAL,cost REAL,notes TEXT); CREATE TABLE IF NOT EXISTS svc_notices(task INTEGER,stage TEXT,date TEXT,PRIMARY KEY(task,stage,date));''')
+with db() as c:
+ ro_template.migrate(c)
 with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS svc_category(id INTEGER PRIMARY KEY,name TEXT NOT NULL,color TEXT NOT NULL,icon TEXT NOT NULL DEFAULT "📁")')
  if 'category' not in [r['name'] for r in c.execute('PRAGMA table_info(svc_device)')]:
@@ -203,7 +206,7 @@ def index():
     s=status(t); tasks[d['id']].append((t,s)); histories[t['id']]=c.execute('SELECT * FROM svc_history WHERE task=? ORDER BY date DESC,id DESC',(t['id'],)).fetchall(); counts[0]+=s[0]=='red'; counts[1]+=s[0]=='amber'
   gtj_counts={r['task']:r['n'] for r in c.execute('SELECT task,COUNT(*) AS n FROM svc_gtj_material GROUP BY task')}
   cfg=settings(c); buys=shopping(c,plan(c,cfg)); shared_parts=items(c) if enabled(c) else []
- return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),shared_parts=shared_parts,gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS)
+ return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),shared_parts=shared_parts,gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS,ro_options={d['id']:ro_template.current_options(tasks[d['id']]) for d in devices},ro_max=ro_template.MAX_FILTERS)
 def num(k,default=None):
  v=request.form.get(k,''); return float(v) if v else default
 def date(k):
@@ -215,6 +218,22 @@ def device(id):
  with db() as c:
   if id is None:c.execute('INSERT INTO svc_device(name,unit,reading,category,icon) VALUES(?,?,?,?,?)',vals)
   else:c.execute('UPDATE svc_device SET name=?,unit=?,reading=?,category=?,icon=? WHERE id=?',(*vals,id))
+ return redirect(ingress_root(),code=303)
+@app.post('/ro-template',defaults={'id':None})
+@app.post('/ro-template/<int:id>')
+def add_ro_template(id):
+ with db() as c:
+  try:
+   pre,inline,tank,last=ro_template.read_options(request.form,localnow(settings(c)).date())
+  except ValueError as e:abort(400,str(e))
+  c.execute('BEGIN IMMEDIATE')
+  if id is None:
+   name=request.form.get('name','').strip()
+   if not name or len(name)>200:abort(400,'Podaj nazwę urządzenia.')
+   category=c.execute('SELECT id FROM svc_category WHERE name=? ORDER BY id LIMIT 1',('Uzdatnianie wody',)).fetchone()
+   id=c.execute("INSERT INTO svc_device(name,unit,category,icon) VALUES (?,'',?,'water')",(name,category['id'] if category else None)).lastrowid
+  elif not c.execute('SELECT 1 FROM svc_device WHERE id=?',(id,)).fetchone():abort(404)
+  ro_template.apply_template(c,id,pre,inline,tank,last)
  return redirect(ingress_root(),code=303)
 @app.post('/category',defaults={'id':None})
 @app.post('/category/<int:id>')
