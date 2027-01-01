@@ -1,3 +1,8 @@
+# 0.7.13
+
+- Dokumentator: wbudowana instrukcja PDF pomiaru TDS i oceny membrany RO, z polską czcionką, automatycznie dostępna przy czynności pomiaru TDS w Serwisowniku, również w istniejących szablonach.
+- Udostępnianie dokumentów standardowych Serwisownikowi i przypisywanie ich do dowolnych czynności; dokumenty prywatne i anonimizowane nie są udostępniane. Odłączenie lub wyłączenie udostępniania nie usuwa dokumentu.
+
 # 0.7.12
 
 - Serwisownik: szablon odwróconej osmozy z wyborem liczby filtrów wstępnych i liniowych (0–12 każdego rodzaju), opcjonalnym zbiornikiem oraz datą ostatniego serwisu.

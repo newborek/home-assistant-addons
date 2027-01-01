@@ -1,5 +1,5 @@
 import sqlite3, uuid, io, base64, json
-from core import ai
+from core import ai, service_documents
 from datetime import date
 from flask import Blueprint, request, render_template, redirect, abort, send_file, jsonify
 from core.database import connection
@@ -37,6 +37,9 @@ def init():
   c.execute('CREATE TABLE IF NOT EXISTS doc_original(id TEXT PRIMARY KEY REFERENCES doc_document(id) ON DELETE CASCADE,content BLOB NOT NULL)')
   c.execute('INSERT OR IGNORE INTO schema_version VALUES (9)')
  ocr.init()
+ with connection() as c:
+  c.execute('BEGIN IMMEDIATE')
+  service_documents.init(c,ocr.normalize)
 
 @app.before_request
 def enabled():
@@ -67,7 +70,7 @@ def upload(f,rotation=0):
 def index():
  with connection() as c:
   c.row_factory=sqlite3.Row
-  docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,d.private,d.masked,d.person,d.auto_title,EXISTS(SELECT 1 FROM doc_original orig WHERE orig.id=d.id) has_original,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
+  docs=c.execute("SELECT d.id,title,category,tags,note,doc_date,filename,mime,created,d.private,d.masked,d.person,d.auto_title,d.service_shared,EXISTS(SELECT 1 FROM doc_original orig WHERE orig.id=d.id) has_original,length(content) size,coalesce(o.status,'pending') ocr_status,coalesce(o.message,'') ocr_message FROM doc_document d LEFT JOIN doc_ocr o ON o.id=d.id ORDER BY doc_date DESC,created DESC").fetchall()
   cats=[x[0] for x in c.execute('SELECT name FROM doc_category ORDER BY name')]
  tags={}
  for d in docs:
@@ -87,7 +90,7 @@ def save():
   person=f.get('person','').strip()[:150]
   if person=='__og_person__':raise ValueError('Wybierz osobę.')
   if values[1]=='Badania lekarskie' and mode=='standard':mode='masked'
-  private=int(mode=='private');masked=int(mode=='masked')
+  private=int(mode=='private');masked=int(mode=='masked');shared=int(mode=='standard' and f.get('service_shared')=='1')
   with connection() as c:
    c.execute('BEGIN IMMEDIATE')
    auto=0
@@ -101,13 +104,14 @@ def save():
     values=(f'Dokument {number:04d}',*values[1:]);auto=1
    if values[1]:c.execute('INSERT OR IGNORE INTO doc_category VALUES (?)',(values[1],))
    if ident:
-    if not c.execute('UPDATE doc_document SET title=?,category=?,tags=?,note=?,doc_date=?,private=?,masked=?,person=?,auto_title=? WHERE id=?',(*values,private,masked,person,auto,ident)).rowcount:abort(404)
+    if not c.execute('UPDATE doc_document SET title=?,category=?,tags=?,note=?,doc_date=?,private=?,masked=?,person=?,auto_title=?,service_shared=? WHERE id=?',(*values,private,masked,person,auto,shared,ident)).rowcount:abort(404)
+    if not shared:service_documents.revoke(c,ident)
    else:
     rotation=int(f.get('rotation','0'))
     if rotation not in (0,90,180,270):raise ValueError('Nieprawidłowy obrót.')
     raw,mime,ext=upload(request.files.get('file'),rotation)
     ident=uuid.uuid4().hex
-    c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content,private,masked,person,auto_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,*values,values[0]+'.'+ext,mime,raw,private,masked,person,auto))
+    c.execute('INSERT INTO doc_document(id,title,category,tags,note,doc_date,filename,mime,content,private,masked,person,auto_title,service_shared) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,*values,values[0]+'.'+ext,mime,raw,private,masked,person,auto,shared))
     c.execute('INSERT INTO doc_ocr(id) VALUES (?)',(ident,))
  except (ValueError,OSError,Image.DecompressionBombError) as e:
   return redirect('./?'+urlencode({'error':'Nie zapisano: '+str(e)[:200]}),303)

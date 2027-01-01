@@ -1,5 +1,7 @@
 import sqlite3, os, datetime, calendar, json, urllib.request, threading, time
-from flask import Flask, request, redirect, render_template_string, abort
+from flask import Flask, request, redirect, render_template_string, abort, send_file
+import io
+from core import service_documents
 from waitress import serve
 from flask import Blueprint
 from core.database import DB
@@ -206,7 +208,8 @@ def index():
     s=status(t); tasks[d['id']].append((t,s)); histories[t['id']]=c.execute('SELECT * FROM svc_history WHERE task=? ORDER BY date DESC,id DESC',(t['id'],)).fetchall(); counts[0]+=s[0]=='red'; counts[1]+=s[0]=='amber'
   gtj_counts={r['task']:r['n'] for r in c.execute('SELECT task,COUNT(*) AS n FROM svc_gtj_material GROUP BY task')}
   cfg=settings(c); buys=shopping(c,plan(c,cfg)); shared_parts=items(c) if enabled(c) else []
- return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),shared_parts=shared_parts,gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS,ro_options={d['id']:ro_template.current_options(tasks[d['id']]) for d in devices},ro_max=ro_template.MAX_FILTERS)
+  shared_docs=service_documents.available(c); task_docs=service_documents.links(c)
+ return render_template_string(HTML,ingress_root=ingress_root(),gtj_enabled=bool(gtj_config().get('gtj_enabled')),shared_parts=shared_parts,gtj_counts=gtj_counts,cfg=cfg,buys=buys,products=products,locations=locations,materials=materials,todos=todos,open_counts=open_counts,categories=categories,groups=groups,category_map={g["id"]:g for g in groups},devices=devices,tasks=tasks,histories=histories,counts=counts,fields=fields,today=datetime.date.today().isoformat(),icon_svg=icon_svg,icon_key=icon_key,icon_labels=ICON_LABELS,ro_options={d['id']:ro_template.current_options(tasks[d['id']]) for d in devices},ro_max=ro_template.MAX_FILTERS,shared_docs=shared_docs,task_docs=task_docs)
 def num(k,default=None):
  v=request.form.get(k,''); return float(v) if v else default
 def date(k):
@@ -276,6 +279,23 @@ def done(id):
    c.execute('INSERT INTO svc_gtj_completed VALUES(?)',(op,))
   c.execute('INSERT INTO svc_history(task,date,reading,cost,notes) VALUES(?,?,?,?,?)',(id,date('last'),num('baseline'),num('cost'),request.form.get('notes'))); c.execute('UPDATE svc_task SET last=?,baseline=? WHERE id=?',(date('last'),num('baseline'),id)); c.execute('DELETE FROM svc_notices WHERE task=?',(id,)); c.execute('DELETE FROM svc_overdue_seen WHERE task=?',(id,)); c.execute('DELETE FROM svc_snooze WHERE task=?',(id,))
  return redirect(ingress_root(),code=303)
+@app.post('/documents/<int:id>')
+def link_document(id):
+ ident=request.form.get('document','')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if request.form.get('action')=='unlink':
+   service_documents.unlink(c,id,ident)
+  elif not service_documents.link(c,id,ident):abort(404)
+ return redirect(ingress_root(),code=303)
+@app.get('/documents/<int:id>/<ident>')
+def view_document(id,ident):
+ with db() as c:row=service_documents.file(c,id,ident)
+ if not row:abort(404)
+ response=send_file(io.BytesIO(row[0]),mimetype=row[1],download_name=row[2],as_attachment=request.args.get('download')=='1',max_age=0)
+ response.headers['Cache-Control']='no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
 @app.post('/delete/<kind>/<int:id>')
 def delete(kind,id):
  if kind not in ('task','device'):abort(404)
